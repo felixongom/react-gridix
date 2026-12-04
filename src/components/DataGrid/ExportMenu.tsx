@@ -19,8 +19,12 @@ export interface ExportMenuProps {
   scopes: ExportScopeChoice[];
   scope: MenuScope;
   onScopeChange: (scope: MenuScope) => void;
-  /** Called when a format is clicked. May return a promise (PDF takes a moment); the menu shows "Preparing…" until it settles. */
-  onExport: (format: ExportFormat, scope: MenuScope) => void | Promise<unknown>;
+  /** The names of the PDF layouts when `pdf` is an array: the menu then has one PDF button per layout. Empty or one name: a single PDF button. */
+  pdfLabels?: string[];
+  /** Called when a format is clicked (`preset` is the PDF layout's position). May return a promise (PDF takes a moment); the menu shows "Preparing…" until it settles. */
+  onExport: (format: ExportFormat, scope: MenuScope, preset?: number) => void | Promise<unknown>;
+  /** With several PDF layouts: downloads all of them, as separate files or as one ZIP. When missing, the "All PDFs" buttons are not drawn. */
+  onExportAllPdfs?: (scope: MenuScope, as: "files" | "zip") => void | Promise<unknown>;
   theme?: string;
   className?: string;
   style?: CSSProperties;
@@ -43,16 +47,26 @@ export const exportButtonLabel = (format: ExportFormat) => `Export ${FORMAT_LABE
  * The "Export" button of the toolbar when several formats are offered. It opens a small panel with
  * "Rows to export" (visible / selected / all matching) and one button per file format.
  */
-export function ExportMenu({ formats, scopes, scope, onScopeChange, onExport, theme, className, style, popupClassName }: ExportMenuProps) {
+export function ExportMenu({ formats, scopes, scope, onScopeChange, pdfLabels = [], onExport, onExportAllPdfs, theme, className, style, popupClassName }: ExportMenuProps) {
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState<ExportFormat | null>(null);
+  const [busy, setBusy] = useState<string | null>(null); // which button is working: a format, or `pdf:<n>`
   const buttonRef = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
 
-  const run = async (format: ExportFormat) => {
-    setBusy(format);
+  const runAll = async (as: "files" | "zip") => {
+    setBusy(`all:${as}`);
     try {
-      await onExport(format, scope);
+      await onExportAllPdfs?.(scope, as);
+    } finally {
+      setBusy(null);
+      setOpen(false);
+      buttonRef.current?.focus();
+    }
+  };
+  const run = async (format: ExportFormat, preset?: number) => {
+    setBusy(preset === undefined ? format : `${format}:${preset}`);
+    try {
+      await onExport(format, scope, preset);
     } finally {
       setBusy(null);
       setOpen(false);
@@ -103,19 +117,32 @@ export function ExportMenu({ formats, scopes, scope, onScopeChange, onExport, th
           )}
           <div className="rg-export__group">
             <div className="rg-export__title">Download as</div>
-            {formats.map((f) => (
-              <button
-                key={f}
-                type="button"
-                className="rg-export__format"
-                data-format={f}
-                disabled={busy !== null}
-                onClick={() => run(f)}
-              >
-                <span>{FORMAT_LABEL[f]}</span>
-                <span className="rg-export__ext">{busy === f ? "Preparing…" : FORMAT_EXT[f]}</span>
-              </button>
-            ))}
+            {/* One button per format; with several PDF layouts, one per layout */}
+            {formats.flatMap((f) => {
+              const presets = f === "pdf" && pdfLabels.length > 1 ? pdfLabels.map((label, i) => ({ label, preset: i as number | undefined })) : [{ label: FORMAT_LABEL[f], preset: undefined as number | undefined }];
+              return presets.map((p) => {
+                const id = p.preset === undefined ? f : `${f}:${p.preset}`;
+                return (
+                  <button key={id} type="button" className="rg-export__format" data-format={f} data-preset={p.preset} disabled={busy !== null} onClick={() => run(f, p.preset)}>
+                    <span>{p.label}</span>
+                    <span className="rg-export__ext">{busy === id ? "Preparing…" : FORMAT_EXT[f]}</span>
+                  </button>
+                );
+              });
+            })}
+            {/* Several PDF layouts: all at once, as separate files or one ZIP */}
+            {formats.includes("pdf") && pdfLabels.length > 1 && onExportAllPdfs && (
+              <>
+                <button type="button" className="rg-export__format" data-format="pdf-all" disabled={busy !== null} onClick={() => runAll("files")}>
+                  <span>All {pdfLabels.length} PDFs</span>
+                  <span className="rg-export__ext">{busy === "all:files" ? "Preparing…" : `${pdfLabels.length} × .pdf`}</span>
+                </button>
+                <button type="button" className="rg-export__format" data-format="pdf-zip" disabled={busy !== null} onClick={() => runAll("zip")}>
+                  <span>All {pdfLabels.length} PDFs in one ZIP</span>
+                  <span className="rg-export__ext">{busy === "all:zip" ? "Preparing…" : ".zip"}</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       </Popup>

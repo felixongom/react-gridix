@@ -6,10 +6,41 @@ export type { SortArrowProps } from "./components/DataGrid/SortArrow";
 export type {
   CellEditableParams,
   CellEditEvent,
+  GridState,
+  FillEvent,
+  ColumnGroupHeaderParams,
+  HeaderTooltipParams,
+  TooltipAnimation,
+  CustomFilter,
+  CustomFilterProps,
+  CustomFilterMatchParams,
+  ValueFormatterParams,
+  FooterAggregate,
+  FooterContext,
+  FooterRowOptions,
+  ContextMenuContext,
+  RowDetailParams,
+  GroupHeaderParams,
+  CellRangeEvent,
+  CopyCellsEvent,
+  PasteCellsEvent,
+  CellEditSource,
+  RowAddEvent,
+  RowsDeleteEvent,
+  ValidationErrorEvent,
+  ValidationResult,
   CellEditorProps,
   CellParams,
   ColumnCheckboxOptions,
   ColumnDef,
+  CellRule,
+  CellRuleCondition,
+  ColumnGroupDef,
+  ColumnDragEvent,
+  ColumnDragEndEvent,
+  RowDragEvent,
+  RowDragEndEvent,
+  RowMoveEvent,
   SequenceField,
   DataGridApi,
   DataGridProps,
@@ -24,6 +55,7 @@ export type {
   PdfPadding,
   PdfStyle,
   PdfRowStyle,
+  GridView,
   PdfBodyOptions,
   PdfBodyItemProps,
   PdfPageContext,
@@ -52,6 +84,13 @@ export type {
   SkeletonCellProps,
   SortDirection,
   SortModel,
-  // 
 } from "./components/DataGrid/types";
 export type { FieldPath } from "./components/DataGrid/paths";
+export type { ContextMenuItem } from "./components/DataGrid/ContextMenu";
+
+// Charts: the popup, the in-cell chart and the types behind them
+export { Sparkline } from "./components/DataGrid/charts/Sparkline";
+export type { SparklineProps } from "./components/DataGrid/charts/Sparkline";
+export { ALL_CHART_TYPES, PALETTES } from "./components/DataGrid/charts/model";
+export type { ChartSpec, ChartType, ChartData, CellChartType, LegendPosition } from "./components/DataGrid/charts/model";
+export type { CellChartOptions, ChartOptions, ChartRequest } from "./components/DataGrid/types";

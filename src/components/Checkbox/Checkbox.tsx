@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import "./checkbox.css";
 
@@ -66,6 +67,31 @@ function DashIcon() {
   );
 }
 
+/**
+ * A typed character (indicator="★" or "✓") is placed by its font's line box, and most fonts draw the glyph a little
+ * above, below or beside the middle of that box. This measures where the glyph's ink really is (with a canvas) and
+ * returns the shift that puts it on the exact centre of the checkbox. Anything that is not a short string is left alone.
+ */
+let glyphCanvas: CanvasRenderingContext2D | null | undefined;
+function glyphShift(el: HTMLElement): { x: number; y: number } | null {
+  const text = el.textContent ?? "";
+  if (!text || text.length > 2) return null;
+  if (glyphCanvas === undefined) glyphCanvas = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+  if (!glyphCanvas) return null;
+  const cs = getComputedStyle(el);
+  glyphCanvas.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const m = glyphCanvas.measureText(text);
+  if (m.actualBoundingBoxAscent === undefined || m.fontBoundingBoxAscent === undefined) return null; // old browser: keep the plain centring
+  const size = parseFloat(cs.fontSize);
+  // Horizontal: the middle of the ink against the middle of the advance width
+  const x = m.width / 2 - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2;
+  // Vertical: the line box is `size` tall (line-height 1) and the baseline sits at this height inside it
+  const baseline = (size - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2 + m.fontBoundingBoxAscent;
+  const inkMid = baseline - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+  const y = size / 2 - inkMid;
+  return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+}
+
 export function Checkbox({
   checked,
   onChange,
@@ -83,6 +109,15 @@ export function Checkbox({
   styles = {},
 }: CheckboxProps) {
   const state = indeterminate ? "indeterminate" : checked ? "checked" : "unchecked";
+  // Centre a typed character on the box (see glyphShift)
+  const markRef = useRef<HTMLSpanElement>(null);
+  const customChar = indicator !== undefined && !indeterminate && (typeof indicator === "string" || typeof indicator === "number");
+  useLayoutEffect(() => {
+    const el = markRef.current;
+    if (!el) return;
+    const g = customChar && state === "checked" ? glyphShift(el) : null;
+    el.style.transform = g ? `translate(${g.x.toFixed(2)}px, ${g.y.toFixed(2)}px)` : "";
+  });
 
   return (
     <label
@@ -128,6 +163,7 @@ export function Checkbox({
           onClick={() => onChange(!checked)}
         >
           <span
+            ref={markRef}
             className={cx(
               "rg-checkbox__indicator",
               indicator !== undefined && !indeterminate && "rg-checkbox__indicator--custom",

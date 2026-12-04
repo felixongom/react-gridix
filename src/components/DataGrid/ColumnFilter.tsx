@@ -29,6 +29,8 @@ export interface ColumnFilterProps<T> {
   onChange: (value: FilterValue | undefined) => void;
   /** Choices for the `"select"` kind. */
   options: FilterOption[];
+  /** For a `customFilter`: every raw value of the column (given to the component as `values`). */
+  customValues?: unknown[];
   /** Milliseconds to wait after typing before the text / number filter is applied (0 = at once). */
   debounce?: number;
   theme?: string;
@@ -441,6 +443,7 @@ export function ColumnFilter<T>({
   value,
   onChange,
   options,
+  customValues,
   debounce = 300,
   theme,
   indicatorClassName,
@@ -452,7 +455,9 @@ export function ColumnFilter<T>({
 }: ColumnFilterProps<T>) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const active = isFilterActive(value);
+  const custom = column.customFilter;
+  // `isActive` is never called with nothing, so it can read `v.length` without a check
+  const active = custom ? (value === undefined || value === null ? false : custom.isActive ? !!custom.isActive(value) : !(value === undefined || value === null || (value as unknown) === "" || (Array.isArray(value) && value.length === 0))) : isFilterActive(value);
   const close = useCallback(() => setOpen(false), []);
 
   // Text boxes: the default control, and what a custom `filterRenderer` receives.
@@ -477,6 +482,16 @@ export function ColumnFilter<T>({
   };
 
   const renderControls = () => {
+    // A reusable custom filter: its component gets the value as it is (any shape) and decides what to show
+    if (custom) {
+      return createElement(custom.component, {
+        column,
+        value,
+        onChange: (v: unknown) => onChange(v === undefined ? undefined : (v as FilterValue)),
+        close,
+        values: customValues ?? [],
+      });
+    }
     // A custom component replaces every built-in control
     if (column.filterRenderer) {
       return createElement(column.filterRenderer, { column, value: text, onChange: (v: string) => onChange(v || undefined) });

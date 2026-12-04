@@ -6,7 +6,7 @@ const columns: ColumnDef<Employee>[] = [
   { field: "id", headerName: "ID", type: "number", width: 90, sortable: true },
   { field: "name", headerName: "Name", sortable: true, filterable: true },
   { field: "department", headerName: "Department", sortable: true, filterable: true },
-  { field: "salary", headerName: "Salary", type: "number", align: "right", sortable: true, filterable: true, valueFormatter: (v) => money.format(v) },
+  { field: "salary", headerName: "Salary", type: "number", align: "right", sortable: true, filterable: true, valueFormatter: ({ value: v }) => money.format(v) },
   { field: "joined", headerName: "Joined", type: "date", sortable: true, filterable: true },
 ];
 

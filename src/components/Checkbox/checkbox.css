@@ -34,7 +34,15 @@
 }
 
 /* The span inside: hidden when unchecked, shown when checked or mixed */
-:where(.rg-checkbox__indicator) { display: block; line-height: 1; text-align: center; visibility: hidden; }
+/* The span is centred by position (not by the button's padding or display), so a global `button { padding: ... }`
+   in the app's own CSS cannot push it off centre. Its size is a share of the button's inner area. */
+:where(.rg-checkbox__control) { position: relative; }
+:where(.rg-checkbox__indicator) {
+  position: absolute; inset: 0; margin: auto; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center;
+  line-height: 1; text-align: center; visibility: hidden;
+}
+:where(.rg-checkbox__indicator > svg) { display: block; } /* an inline svg would sit on the text baseline, a little too high */
 :where(.rg-checkbox__indicator[data-state="checked"], .rg-checkbox__indicator[data-state="indeterminate"]) { visibility: visible; }
 :where(.rg-checkbox--button .rg-checkbox__indicator) {
   width: 55%; height: 55%; border-radius: calc(var(--rg-checkbox-radius, 0px) / 2); /* the inner square is rounded less than the box */
@@ -44,7 +52,7 @@
 /* Mixed state of the "button" variant: the inner square becomes a bar. (Later rule wins at equal specificity.) */
 :where(.rg-checkbox--button .rg-checkbox__indicator[data-state="indeterminate"]) { height: 16%; border-radius: 1px; }
 /* Custom indicator content: drop the default fill and sizing, it is yours to style */
-:where(.rg-checkbox__indicator--custom) { width: auto; height: auto; background: none; }
+:where(.rg-checkbox__indicator--custom) { width: 100%; height: 100%; background: none; }
 
 /* A custom character (indicator="★"): sized to the box, coloured like a tick */
 :where(.rg-checkbox__indicator--custom) { font-size: calc(var(--rg-checkbox-size, 17px) * 0.7); font-weight: 700; }

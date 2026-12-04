@@ -31,7 +31,7 @@ const columns: ColumnDef<Task>[] = [
   // the value is a Date object, so edits are saved as Date objects. Custom locale and format.
   { field: "created", headerName: "Created", type: "date", sortable: true, filterable: true, dateLocale: "en-GB", dateFormat: { dateStyle: "long" }, width: 170 },
   // type "number": a min / max range filter
-  { field: "budget", headerName: "Budget", type: "number", align: "right", sortable: true, filterable: true, valueFormatter: (v) => `$${Number(v).toLocaleString()}` },
+  { field: "budget", headerName: "Budget", type: "number", align: "right", sortable: true, filterable: true, valueFormatter: ({ value: v }) => `$${Number(v).toLocaleString()}` },
   // select filter built from the values in the data (open / blocked / done)
   { field: "status", headerName: "Status", sortable: true, filterable: true, filterType: "select" },
 ];

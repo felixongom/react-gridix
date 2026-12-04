@@ -11,7 +11,7 @@ const rows: Row[] = makeEmployees(30).map((e) => ({ ...e, remote: e.id % 3 === 0
 const columns: ColumnDef<Row>[] = [
   { field: "name", sortable: true, headerName: "Name", filterable: true },
   { field: "department", sortable: true, headerName: "Department", filterable: true },
-  { field: "salary", sortable: true, headerName: "Salary", type: "number", align: "right", valueFormatter: (v) => money.format(v) },
+  { field: "salary", sortable: true, headerName: "Salary", type: "number", align: "right", valueFormatter: ({ value: v }) => money.format(v) },
   { field: "status", sortable: true, headerName: "Status", filterable: true },
   { field: "remote", sortable: true, headerName: "Remote", type: "boolean", align: "center", width: 120, headerCheckbox: true },
 ];

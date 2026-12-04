@@ -1,4 +1,4 @@
-import { createElement, type ReactNode } from "react";
+import { createElement, isValidElement, type ComponentType, type ReactNode } from "react";
 import { contrastText, parseColor, type RGB } from "./color";
 import type { PdfBodyOptions, PdfExportOptions, PdfLibraries, PdfPadding, PdfRowStyle, PdfStyle } from "./types";
 
@@ -17,6 +17,8 @@ import type { PdfBodyOptions, PdfExportOptions, PdfLibraries, PdfPadding, PdfRow
 /** What the PDF is made of. Everything is already text by now. */
 export interface PdfTable {
   headers: string[];
+  /** Group names above the headers: each covers `span` columns. Null or missing for a plain header. */
+  groupRows?: { label: string; span: number }[][] | null;
   rows: string[][];
   /** Alignment of each column (numbers are usually right-aligned). */
   aligns: ("left" | "center" | "right" | undefined)[];
@@ -97,6 +99,27 @@ async function renderNode(node: ReactNode, widthPt: number, libs: PdfLibraries, 
     host.remove();
   }
 }
+
+/**
+ * What a title, header or footer can be: a string, a React element, a function that returns either, or a React component
+ * (a function component, a class, `memo(...)` or `forwardRef(...)`) that receives the context as its props.
+ * A function is first called as a plain function (the usual case: `({ page }) => "Page " + page`); when that throws, which is
+ * what a component that uses hooks or a class does, it is rendered as a component instead.
+ */
+function evalSpec(spec: unknown, ctx: object): ReactNode {
+  if (typeof spec === "function") {
+    try {
+      return (spec as (c: object) => ReactNode)(ctx);
+    } catch {
+      return createElement(spec as ComponentType<any>, ctx);
+    }
+  }
+  // memo() and forwardRef() make objects, not functions; an element is also an object, but a ready one
+  if (spec && typeof spec === "object" && !isValidElement(spec) && "$$typeof" in spec) return createElement(spec as unknown as ComponentType<any>, ctx);
+  return spec as ReactNode;
+}
+/** Does this title / header / footer depend on the page (a function or a component)? Then it is drawn again for every page. */
+const isDynamicSpec = (spec: unknown) => typeof spec === "function" || (!!spec && typeof spec === "object" && !isValidElement(spec) && "$$typeof" in spec);
 
 /** A string (or number) becomes a text block, an element becomes a picture, empty values become nothing. */
 async function toBlock(node: ReactNode, widthPt: number, maxHeight: number, libs: PdfLibraries, bg: string, fg: string): Promise<Block | null> {
@@ -227,8 +250,7 @@ export async function buildPdf(table: PdfTable, options: PdfExportOptions = {}, 
   const today = new Date().toLocaleDateString();
   const exportedRows = table.sources ?? [];
   // A header / footer may be a function of the page: it is measured once here and called again for every page below
-  const resolveFor = (spec: unknown, page: number, pages: number): ReactNode =>
-    typeof spec === "function" ? (spec as (c: unknown) => ReactNode)({ page, pages, date: today, rows: exportedRows }) : (spec as ReactNode);
+  const resolveFor = (spec: unknown, page: number, pages: number): ReactNode => evalSpec(spec, { page, pages, date: today, rows: exportedRows });
   const headerBlock = await toBlock(resolveFor(header, 1, 99), contentW, maxImageHeight, libs, elementBg, elementFg);
   const footerBlock = await toBlock(resolveFor(footer, 1, 99), contentW, maxImageHeight, libs, elementBg, elementFg);
 
@@ -252,7 +274,7 @@ export async function buildPdf(table: PdfTable, options: PdfExportOptions = {}, 
   // ---- the title and the table ----
   let startY = topMargin;
   // The title may be a function too (it is told the exported rows)
-  const titleNode: ReactNode = typeof title === "function" ? title({ date: today, rows: exportedRows }) : title;
+  const titleNode: ReactNode = evalSpec(title, { date: today, rows: exportedRows });
   if (titleNode && typeof titleNode !== "string" && typeof titleNode !== "number" && typeof titleNode !== "boolean") {
     // A React element: drawn to a picture, shrunk to fit the page width, at the left edge
     const picture = await toBlock(titleNode, contentW, maxImageHeight, libs, elementBg, elementFg);
@@ -379,7 +401,10 @@ export async function buildPdf(table: PdfTable, options: PdfExportOptions = {}, 
     if (st.minRowHeight) styles.minCellHeight = st.minRowHeight;
 
     const tableOptions: Record<string, unknown> = {
-      head: [table.headers],
+      // With groups, the head has two lines: the group names (spanning their columns), then the column names
+      head: table.groupRows?.length
+        ? [...table.groupRows.map((row) => row.map((g) => ({ content: g.label, colSpan: g.span, styles: { halign: "center" } }))), table.headers]
+        : [table.headers],
       body: table.rows,
       startY,
       margin: { top: topMargin, right: m.right, bottom: bottomMargin, left: m.left },
@@ -466,7 +491,7 @@ export async function buildPdf(table: PdfTable, options: PdfExportOptions = {}, 
 
   /** A header / footer that is a function is called for this page; a picture is shrunk to the space measured for it. */
   const blockFor = async (spec: unknown, fixed: Block | null, page: number, maxH: number): Promise<Block | null> => {
-    if (typeof spec !== "function") return fixed;
+    if (!isDynamicSpec(spec)) return fixed;
     const b = await toBlock(resolveFor(spec, page, pages), contentW, maxImageHeight, libs, elementBg, elementFg);
     if (b && b.kind === "image" && maxH > 0 && b.height > maxH) {
       const k = maxH / b.height;
@@ -487,5 +512,114 @@ export async function buildPdf(table: PdfTable, options: PdfExportOptions = {}, 
     }
   }
 
+  return doc.output("blob") as Blob;
+}
+
+/**
+ * A one-page PDF for a chart: the chart picture with the same `title`, `header`, `footer`, `headerAlign`, `footerAlign`,
+ * `margin` and `style` options as the table PDF (a string, a React element or a function of the page, as there). Only jsPDF
+ * is needed; html2canvas is needed only when the title, header or footer is a React element.
+ * @param image the chart as a PNG data URL, with its size in CSS pixels
+ * @param chartTitle the chart's own title (given to a function title / header / footer as `chartTitle`)
+ */
+export async function buildChartPdf(image: { dataUrl: string; width: number; height: number }, options: PdfExportOptions = {}, chartTitle = ""): Promise<Blob> {
+  let libs: PdfLibraries | undefined;
+  try {
+    libs = typeof options.libraries === "function" ? await options.libraries() : options.libraries;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`The PDF library could not be loaded (${reason}). Install it with: npm install jspdf`);
+  }
+  const JsPDF: any = libs?.jsPDF;
+  if (typeof JsPDF !== "function") {
+    throw new Error("A chart PDF needs jsPDF. Install it with: npm install jspdf, then pass it in exportable.pdf.libraries (or chart.pdf.libraries).");
+  }
+  const { title, header, footer, headerAlign = "left", footerAlign = "center", orientation = "auto", pageSize = "a4", maxImageHeight = 90, beforeRender } = options;
+  // A one-page chart does not need "Page 1 of 1" unless it is asked for
+  const pageNumbers = options.pageNumbers === true;
+
+  // The look: the flat options, then `style` on top (the same order as the table PDF)
+  const st: PdfStyle = { ...defined({ fontName: options.fontName, margin: options.margin, fontSize: options.fontSize }), ...defined(options.style ?? {}) };
+  const m = sides(st.margin, 36);
+  const fontName = st.fontName ?? "helvetica";
+  const pageBg = parseColor(st.pageBackground);
+  const textColor = parseColor(st.textColor) ?? (pageBg ? contrastText(pageBg) : [75, 85, 99]);
+  const titleColor = parseColor(st.titleColor) ?? (pageBg ? contrastText(pageBg) : [17, 24, 39]);
+
+  const aspectLandscape = image.width >= image.height;
+  const doc = new JsPDF({ orientation: orientation === "auto" ? (aspectLandscape ? "landscape" : "portrait") : orientation, unit: "pt", format: pageSize });
+  if (beforeRender) await beforeRender(doc);
+  const pageW: number = doc.internal.pageSize.getWidth();
+  const pageH: number = doc.internal.pageSize.getHeight();
+  const contentW = pageW - m.left - m.right;
+  if (pageBg) {
+    doc.setFillColor(...pageBg);
+    doc.rect(0, 0, pageW, pageH, "F");
+  }
+
+  const TEXT_SIZE = 10;
+  const LINE = 12;
+  const elementBg = pageBg ? rgbCss(pageBg) : "#ffffff";
+  const elementFg = rgbCss(textColor);
+  const today = new Date().toLocaleDateString();
+  // Functions get the page, the page count, the date and the chart's title (`rows` is empty: a chart is not a table)
+  const resolveFor = (spec: unknown): ReactNode => evalSpec(spec, { page: 1, pages: 1, date: today, rows: [], chartTitle });
+
+  const headerBlock = await toBlock(resolveFor(header), contentW, maxImageHeight, libs as PdfLibraries, elementBg, elementFg);
+  const footerBlock = await toBlock(resolveFor(footer), contentW, maxImageHeight, libs as PdfLibraries, elementBg, elementFg);
+  doc.setFont(fontName, "normal");
+  doc.setFontSize(TEXT_SIZE);
+  const heightOf = (b: Block | null): number => (!b ? 0 : b.kind === "image" ? b.height : (doc.splitTextToSize(fillTokens(b.text, 1, 1), contentW) as string[]).length * LINE);
+  const headerH = heightOf(headerBlock);
+  const footerH = heightOf(footerBlock);
+
+  const HEADER_TOP = Math.min(18, m.top);
+  const footerBottom = pageH - (pageNumbers ? 26 : 18);
+  const topMargin = headerBlock ? Math.max(m.top, HEADER_TOP + headerH + 12) : m.top;
+  const bottomMargin = Math.max(m.bottom, footerBlock ? pageH - footerBottom + footerH + 10 : pageNumbers ? 34 : 0);
+
+  // The document title above the chart (the chart has its own title inside the picture)
+  let y = topMargin;
+  const titleNode: ReactNode = evalSpec(title, { date: today, rows: [], chartTitle });
+  if (titleNode && typeof titleNode !== "string" && typeof titleNode !== "number" && typeof titleNode !== "boolean") {
+    const picture = await toBlock(titleNode, contentW, maxImageHeight, libs as PdfLibraries, elementBg, elementFg);
+    if (picture && picture.kind === "image") {
+      doc.addImage(picture.dataUrl, "PNG", m.left, y, picture.width, picture.height);
+      y += picture.height + 12;
+    }
+  } else if (titleNode) {
+    const size = st.titleSize ?? 14;
+    doc.setFont(fontName, "bold");
+    doc.setFontSize(size);
+    doc.setTextColor(...titleColor);
+    doc.text(String(titleNode), m.left, y + size);
+    y += size + 12;
+  }
+
+  // The chart: as large as the space left allows, centred, never enlarged beyond twice its size on screen
+  const availH = Math.max(40, pageH - bottomMargin - y);
+  const k = Math.min(contentW / image.width, availH / image.height, 2);
+  const dw = image.width * k;
+  const dh = image.height * k;
+  doc.addImage(image.dataUrl, "PNG", m.left + (contentW - dw) / 2, y, dw, dh);
+
+  const xFor = (align: "left" | "center" | "right", width: number) => (align === "center" ? (pageW - width) / 2 : align === "right" ? pageW - m.right - width : m.left);
+  const drawBlock = (b: Block | null, top: number, align: "left" | "center" | "right") => {
+    if (!b) return;
+    if (b.kind === "image") return void doc.addImage(b.dataUrl, "PNG", xFor(align, b.width), top, b.width, b.height);
+    doc.setFont(fontName, "normal");
+    doc.setFontSize(TEXT_SIZE);
+    doc.setTextColor(...textColor);
+    const lines = doc.splitTextToSize(fillTokens(b.text, 1, 1), contentW) as string[];
+    doc.text(lines, align === "center" ? pageW / 2 : align === "right" ? pageW - m.right : m.left, top + TEXT_SIZE, { align });
+  };
+  drawBlock(headerBlock, HEADER_TOP, headerAlign);
+  drawBlock(footerBlock, footerBottom - footerH, footerAlign);
+  if (pageNumbers) {
+    doc.setFont(fontName, "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(...textColor);
+    doc.text("Page 1 of 1", pageW - m.right, pageH - 14, { align: "right" });
+  }
   return doc.output("blob") as Blob;
 }

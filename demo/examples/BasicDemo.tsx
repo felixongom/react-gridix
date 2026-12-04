@@ -8,7 +8,7 @@ const columns: ColumnDef<Employee>[] = [
   { field: "id", sortable: true, headerName: "ID", type: "number", width: 70 },
   { field: "name", sortable: true, headerName: "Name", filterable: true },
   { field: "department", sortable: true, headerName: "Department", filterable: true },
-  { field: "salary", sortable: true, headerName: "Salary", type: "number", align: "right", valueFormatter: (v) => money.format(v) },
+  { field: "salary", sortable: true, headerName: "Salary", type: "number", align: "right", valueFormatter: ({ value: v }) => money.format(v) },
   { field: "joined", sortable: true, headerName: "Joined" },
   { field: "status", sortable: true, headerName: "Status", filterable: true },
 ];

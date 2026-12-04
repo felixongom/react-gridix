@@ -1,4 +1,4 @@
-# react-gridix Documentation
+# React-gridix
 
 A React `DataGrid` with row selection, server-side mode, typed per-column filters, date columns, in-cell editing, resizing and pinning, virtualization, export to CSV / Excel / JSON / PDF, 12 row animations, filter comparisons and 8 themes, plus the `Checkbox` it uses.
 
@@ -11,7 +11,7 @@ A React `DataGrid` with row selection, server-side mode, typed per-column filter
 5. [Checkbox](#5-checkbox)
 6. [DataGrid](#6-datagrid)
 7. [Demos](#7-demos)
-8. [Development, building and publishing](#8-development-building-and-publishing)
+8. [Development and building](#8-development-and-building)
 9. [Troubleshooting](#9-troubleshooting)
 10. [Migrating from the earlier version](#10-migrating-from-the-earlier-version)
 
@@ -43,7 +43,7 @@ A React `DataGrid` with row selection, server-side mode, typed per-column filter
 | Virtualization | `virtualize` | off |
 | Theme | `theme` | none (plain look) |
 
-Everything is written in TypeScript, ships its own type definitions, and uses plain CSS (no CSS-in-JS runtime). The grid is 100% of its container's width by default. There is deliberately **no column reordering**.
+Everything is written in TypeScript, ships its own type definitions, and uses plain CSS (no CSS-in-JS runtime). The grid is 100% of its container's width by default. Columns can be moved by dragging their headers when `reorderableColumns` is on.
 
 ---
 
@@ -392,6 +392,8 @@ The grid is generic: `DataGrid<T>` infers `T` from `rows`, and `ColumnDef<T>` ch
 | `editable` | `boolean` | `false` | Allow editing cells. Columns can override this |
 | `enterMovesDown` | `boolean` | `true` | After Enter saves a cell, edit the cell below |
 | `onCellEdit` | `(event: CellEditEvent<T>) => void` | | Called after a cell edit is saved |
+| `onValidationError` | `(event: ValidationErrorEvent<T>) => void` | | Called when an edit is rejected (by `validate`, or because the text is not a valid number / date). The grid already shows the popup |
+| `renderValidation` | `({ message, field, rowId, column }) => ReactNode` | | Draws the inside of the validation popup yourself. See [6.42](#642-customizing-the-validation-popup-and-selecting-a-cell-with-one-click) |
 | `onRowsChange` | `(rows: T[]) => void` | | Called with the full updated array after an edit |
 | `onRowClick` | `(row, rowIndex) => void` | | Called when a row is clicked |
 
@@ -449,8 +451,38 @@ The grid is generic: `DataGrid<T>` infers `T` from `rows`, and `ColumnDef<T>` ch
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `columnMenu` | `boolean` | `false` | A "Columns" button to show and hide columns |
+| `reorderableColumns` | `boolean` | `false` | Drag headers to move columns. See [6.43](#643-moving-columns-by-dragging-their-headers) |
+| `reorderableRows` | `boolean` | `false` | A handle on every row to drag it to a new place. See [6.46](#646-moving-rows-by-dragging) |
+| `onRowMove` / `onRowDragStart` / `onRowDragEnd` | functions | | Row drag events. See [6.47](#647-drag-events) |
+| `rowMoveAnimation` | `boolean \| number` | `true` | Rows slide aside while a row is dragged (180ms; a number sets the milliseconds) |
+| `columnGroups` / `defaultColumnGroups` | `Record<string, string \| null>` | | The group of every column (controlled / initial). See [6.45](#645-moving-columns-and-groups-and-moving-columns-in-and-out-of-groups) |
+| `onColumnGroupsChange` | `(groups) => void` | | A column was moved into or out of a group |
+| `onColumnDragStart` / `onColumnDragEnd` | functions | | Column and group drag events. See [6.47](#647-drag-events) |
+| `columnMoveAnimation` | `boolean \| number` | `true` | Columns slide to their new places after a move. A number sets the time in milliseconds (default 220), `false` turns it off |
+| `columnOrder` | `string[]` | | Controlled column order (fields). Pass back what `onColumnOrderChange` gives you |
+| `defaultColumnOrder` | `string[]` | | Column order to start with, for example one you saved earlier |
+| `onColumnOrderChange` | `(fields: string[]) => void` | | Called after a column was moved, with every field in the new order |
 | `onColumnVisibilityChange` | `(hiddenFields: string[]) => void` | | Called with the fields that are hidden |
-| `keyboardNavigation` | `boolean` | `false` | Arrow keys, Home, End, Page Up and Page Down move between cells |
+| `defaultColumn` | `Partial<ColumnDef>` | | Settings every column starts with; a column's own setting wins. See [6.63](#663-settings-for-every-column-defaultcolumn) |
+| `tooltipAnimation` / `tooltipDelay` / `tooltipPlacement` | `TooltipAnimation` / `number` / `"auto" \| "top" \| "bottom"` | `"fade"` / `400` / `"auto"` | How, when and where tooltips appear. See [6.68](#668-tooltips-that-return-jsx) |
+| `collapsedGroups` / `defaultCollapsedGroups` / `onGroupCollapse` | `string[]` / `string[]` / function | | Collapse master headers. See [6.67](#667-collapsing-a-group-hidewhencollapsed-and-the-chevron) |
+| `chart` | `boolean \| ChartOptions` | `false` | Chart windows: nine types, drag, resize, edit on the chart, drop columns on it, copy or download. See [6.73](#673-charts-in-cells-and-in-popup-windows) |
+| `onChartChange` | `(charts: ChartSpec[]) => void` | | Called when a chart is opened, closed or edited |
+| `headerActionScope` | `"page" \| "filtered" \| "all"` | `"page"` | Rows the header menu's Copy, Cut, Paste and Clear work on. See [6.71](#671-header-actions-on-more-than-one-page-headeractionscope-and-filling-a-block) |
+| `onColumnsDelete` | `(fields) => void` | | Columns deleted from the header menu. See [6.69](#669-the-header-and-master-header-menus) |
+| `fill` / `onFill` | `boolean` / function | `false` | Ctrl+D and a fill handle to copy cells down. See [6.60](#660-fill-down-and-the-fill-handle) |
+| `footerRow` | `boolean \| { label?, scope? }` | `false` | A summary row under the rows; columns choose theirs with `footer`. See [6.61](#661-footer-row-totals-and-averages) |
+| `cellSelection` / `onCellSelectionChange` | `boolean` / function | `false` | Select a block of cells. See [6.49](#649-selecting-a-block-of-cells) |
+| `clipboard` / `onCopyCells` / `onPasteCells` | `boolean` / functions | `false` | Ctrl+C / X / V as tab separated text. See [6.50](#650-copy-cut-and-paste) |
+| `undoRedo` | `boolean \| number` | `false` | Ctrl+Z / Ctrl+Y for edits, pastes, row adds and deletes; a number sets the steps kept. See [6.51](#651-undo-and-redo) |
+| `cellRules` (on a column) | `CellRule[]` | | Styles by value: `{ when: { lt: 50 }, style }`. See [6.52](#652-conditional-cell-styles-cellrules) |
+| `renderDetail` / `expandedRowIds` / `defaultExpandedRowIds` / `onExpandedRowsChange` | | | Openable rows. See [6.53](#653-open-a-row-renderdetail-and-group-rows-groupby) |
+| `groupBy` / `groupRenderer` / `defaultGroupsCollapsed` / `onGroupToggle` | | | Group rows under header rows. See [6.53](#653-open-a-row-renderdetail-and-group-rows-groupby) |
+| `createRow` / `onRowAdd` / `onRowsDelete` | functions | | Add and delete rows. See [6.54](#654-add-and-delete-rows) |
+| `contextMenu` / `contextMenuItems` | `boolean` / function | `false` | The right-click menu and how to change it. See [6.55](#655-right-click-menu) |
+| `stateKey` / `stateParts` / `onStateChange` | `string` / array / function | | Remember the layout. See [6.56](#656-remember-the-layout-statekey-getstate-setstate) |
+| `exportable.groupHeaders` | `boolean` | `true` | Group names as an extra header row in CSV, Excel and PDF. See [6.58](#658-group-headers-in-exports) |
+| `keyboardNavigation` | `boolean` | `false` | Arrow keys, Home, End, Page Up and Page Down move between cells. The grid then also draws a ring around the selected cell (without `keyboardNavigation` there is no ring, unless you set `--rg-active-cell-ring`) |
 | `virtualize` | `boolean` | `false` | Render only the visible rows |
 | `rowHeight` | `number` | `40` | Row height in px when virtualizing |
 | `overscan` | `number` | `6` | Extra rows drawn above and below the window |
@@ -503,7 +535,7 @@ const columns: ColumnDef<Employee>[] = [
 | Option | Type | Description |
 | --- | --- | --- |
 | `field` | `FieldPath<T>` | **Required.** Key of the row object this column reads and writes. Use dot notation for nested objects: `"contact.phone"` |
-| `headerName` | `string` | Header text. Defaults to the field name, except in `type: "boolean"` columns, where it defaults to an empty string |
+| `headerName` | `string` | Header text. Defaults to the field name made readable (`first_name` and `firstName` become "First Name", see [6.64](#664-header-names-made-from-fields)), except in `type: "boolean"` columns, where it defaults to an empty string |
 | `type` | `"text" \| "number" \| "boolean" \| "date" \| "sequence"` | `"number"` columns edit and parse as numbers, `"boolean"` columns show a checkbox, `"date"` columns have a calendar picker (see [6.6](#66-date-columns)), `"sequence"` columns show row numbers (see [row numbers](#row-numbers-sequence-column)). Default `"text"` |
 | `sequenceStart` | `number` | Only for `type: "sequence"`: the number of the first row (default `1`) |
 | `sequenceRestartEachPage` | `boolean` | Only for `type: "sequence"`: start again at `sequenceStart` on every page (default `false`: the count continues, 11, 12, ...) |
@@ -514,6 +546,15 @@ const columns: ColumnDef<Employee>[] = [
 | `align` | `"left" \| "center" \| "right"` | Moves text, checkboxes and your own components in the header, cells and editor ([6.34](#634-column-align)) |
 | `sortable` | `boolean` | **Opt in to sorting this column** (default `false`) |
 | `resizable` | `boolean` | Show a drag handle on the header's right edge (default `false`). See [6.17](#617-resize-pin-and-hide-columns) |
+| `collapsible` | `boolean` | With `resizable`: the column can be dragged to width 0 and a double bar `\|\|` marks it. Default `true`; `false` keeps it at least 60px wide |
+| `flex` | `number` | Share of the free width, like CSS `flex-grow` (`flex: 2` is twice `flex: 1`). See [6.48](#648-sizing-columns-with-flex) |
+| `cellRules` | `CellRule[]` | Styles added when the value passes a test: `{ when: { lt: 50 }, style }`. See [6.52](#652-conditional-cell-styles-cellrules) |
+| `cellChart` | `CellChartOptions` | A small chart in the cell: line, area, bar, win/loss, progress or pie. See [6.73](#673-charts-in-cells-and-in-popup-windows) |
+| `customFilter` | `CustomFilter` | A filter popup and rule you define once and share between columns. See [6.65](#665-a-custom-filter-you-can-reuse-customfilter) |
+| `tooltip` / `headerTooltip` | functions returning JSX | Tooltips for the cells and for the header. See [6.68](#668-tooltips-that-return-jsx) |
+| `hideWhenCollapsed` | `boolean` | The column hides while its master header is collapsed. See [6.67](#667-collapsing-a-group-hidewhencollapsed-and-the-chevron) |
+| `footer` / `footerFormatter` | `"sum" \| "avg" \| "min" \| "max" \| "count" \| function` / function | The column's summary in the footer row (needs `footerRow`). See [6.61](#661-footer-row-totals-and-averages) |
+| `reorderable` | `boolean` | With `reorderableColumns`: `false` locks the column in place (it cannot be dragged, and no move may push it to another position). Default `true` |
 | `pinned` | `"left" \| "right"` | Stick the column to an edge while scrolling sideways |
 | `hidden` | `boolean` | Start hidden (shown again from the Columns menu) |
 | `hideable` | `boolean` | Set `false` to keep a column out of the Columns menu (default `true`) |
@@ -530,9 +571,11 @@ const columns: ColumnDef<Employee>[] = [
 | `filterPopupClassName` / `filterPopupStyle` | `string` / `CSSProperties` | Classes and inline styles for this column's filter popup |
 | `filterRenderer` | `ComponentType<FilterRendererProps<T>>` | Component that replaces the filter controls inside the popup |
 | `editable` | `boolean \| (params: CellEditableParams<T>) => boolean` | Overrides the grid-level `editable`. A function decides per cell |
-| `valueFormatter` | `(value, row) => string` | Text used for display, search and text filters. Does not change the stored value |
+| `valueFormatter` | `(params) => string` (the same `{ value, row, rowIndex, field, column }` that `cellRenderer` gets, without `formattedValue` and `updateValue`) | Text used for display, search and text filters. Does not change the stored value. Should return a string; a number, `null` or `undefined` is converted (`null` / `undefined` become empty text) |
 | `valueParser` | `(text, row) => unknown` | Turns typed text into the value to store |
-| `validate` | `(value, row) => boolean` | Return `false` to reject an edit |
+| `validate` | `(value, row) => true \| false \| string` | Return `false`, or an error text, to reject an edit. The text appears in a popup above the cell (see [6.41](#641-validation-popup-above-the-cell)) |
+| `validationMessage` | `string` | Popup text used when `validate` returns plain `false`. Default `"Invalid value"` |
+| `validationClassName` / `validationStyle` | `string` / `CSSProperties` | Class and inline style for this column's validation popup |
 | `comparator` | `(a, b, rowA, rowB) => number` | Custom sort order |
 | `dateFormat` / `dateLocale` | `Intl.DateTimeFormatOptions` / `string` | How a `"date"` column is displayed |
 | `dateMin` / `dateMax` | `string` (`"YYYY-MM-DD"`) | Earliest and latest day the date picker accepts |
@@ -563,12 +606,12 @@ const columns: ColumnDef<Person>[] = [
 - `sequenceStart` changes the first number: `sequenceStart: 0` counts from 0.
 - In server-side mode the number is `page * pageSize + position`, so page 3 of 10 rows starts at 21.
 - The column is display-only: it cannot be sorted, filtered or edited, and it is skipped by the search. It can be pinned (`pinned: "left"`), resized and hidden like any other. The header defaults to `#`.
-- `valueFormatter` works on it: `valueFormatter: (n) => String(n).padStart(3, "0")` gives `001`, `002`, ...
+- `valueFormatter` works on it: `valueFormatter: ({ value: n }) => String(n).padStart(3, "0")` gives `001`, `002`, ...
 - CSV export includes it. A `scope: "page"` export numbers like the page does.
 
 ```tsx
 // "No. 1", "No. 2", ... pinned on the left, starting after a header row of your own
-{ field: "#", type: "sequence", sequenceStart: 1, pinned: "left", width: 70, valueFormatter: (n) => `No. ${n}` }
+{ field: "#", type: "sequence", sequenceStart: 1, pinned: "left", width: 70, valueFormatter: ({ value: n }) => `No. ${n}` }
 
 // restart on every page
 { field: "#", type: "sequence", sequenceRestartEachPage: true }
@@ -1007,7 +1050,7 @@ Details:
 2. Otherwise, in a `type: "number"` column, an empty text stores `null`, a valid number stores that number, and anything else is rejected.
 3. Otherwise the text is stored as a string.
 
-**Validation.** After parsing, `validate(value, row)` is called. If it returns `false` (or a number could not be parsed), the value is not saved, the editor stays open, and it gets the `rg-grid__editor--invalid` class and `aria-invalid="true"`. Pressing Esc or clicking away discards the invalid text.
+**Validation.** After parsing, `validate(value, row)` is called. If it returns `false` or an error text (or a number could not be parsed), the value is not saved, the editor stays open, it gets the `rg-grid__editor--invalid` class and `aria-invalid="true"`, and a red popup with the reason appears above the cell. Typing again hides the popup. Pressing Esc discards the invalid text; clicking away discards it too and leaves the popup visible for a few seconds. See [6.41](#641-validation-popup-above-the-cell).
 
 ```tsx
 { field: "email", validate: (v) => /^\S+@\S+\.\S+$/.test(String(v)) }
@@ -1272,6 +1315,7 @@ Add `headerCheckbox: true` to a boolean column. The header label becomes a check
 | `row` | Each body row |
 | `cell` | Each body cell (`<td>`) |
 | `editor` | The default text editor input |
+| `validationPopup` | The red validation message above a cell (drawn in `document.body`) |
 | `empty` | The "no rows" cell |
 | `footer` | The pagination bar (both top and bottom) |
 | `rowCount` | The "1–10 of 200" text |
@@ -1433,7 +1477,7 @@ adds those three Tailwind classes to each body cell:
 
 It works with no `!important` because the library's own CSS has zero specificity, so any class you add wins. The header cells are not affected (use `classNames.headerCell`), and neither is a single column (use that column's `cellClassName`, see below). The inline-style twin is `styles`: `styles={{ cell: { border: "1px solid #2dd4bf", paddingBlock: 8 } }}`.
 
-Other slots work the same way: `root`, `toolbar`, `search`, `table`, `thead`, `headerRow`, `headerCell`, `tbody`, `row`, `cell`, `editor`, `empty`, `footer`, and so on (the full list is in the slot table below).
+Other slots work the same way: `root`, `toolbar`, `search`, `table`, `thead`, `headerRow`, `headerCell`, `tbody`, `row`, `cell`, `editor`, `validationPopup`, `empty`, `footer`, and so on (the full list is in the slot table below).
 
 **Where each kind of class goes**
 
@@ -1847,7 +1891,7 @@ Define the skeleton component at module level (not inline in render), like every
 
 ### 6.17 Resize, pin and hide columns
 
-All three are opt-in. **There is no column reordering.**
+All of these are opt-in. Moving columns by dragging is covered in [6.43](#643-moving-columns-by-dragging-their-headers), groups in [6.44](#644-column-groups-a-master-header-above-columns) and moving rows in [6.46](#646-moving-rows-by-dragging).
 
 **Resizing.** Add `resizable: true` to a column. A drag handle appears on its right edge. Drag it, or use a touch or pen: it uses pointer events.
 
@@ -1860,8 +1904,33 @@ const columns: ColumnDef<Employee>[] = [
 ```
 
 - On the first drag the grid fixes every column at the width it has at that moment (so nothing jumps) and switches the table to `table-layout: fixed`.
-- `minWidth` (at least 40px) and `maxWidth` limit the drag.
+- `minWidth` and `maxWidth` limit the drag. Without a `minWidth`, a resizable column can be dragged all the way to 0 (see below).
 - Widths live inside the grid and are not saved. To remember them, store the `width` you want per column yourself.
+
+**Dragging a column down to width 0.** Drag the handle left until the column is closed (it snaps shut within 8px of the edge). The header text and cells disappear, and a thin **double bar** `||` stays on the boundary, so users can see that a column is hidden there. Drag the bar to the right to open the column again, or double-click it to restore the column's `width` (150px if it has none).
+
+```tsx
+const columns: ColumnDef<Employee>[] = [
+  { field: "name", resizable: true },                       // can be dragged to 0
+  { field: "email", resizable: true, minWidth: 80 },        // stops at 80px, never closes
+  { field: "phone", resizable: true, collapsible: false },  // stops at 60px, never closes
+];
+```
+
+| Setting | Effect |
+|---|---|
+| `resizable: true` | The column can be dragged down to 0 |
+| `minWidth: 80` | The drag stops at 80px (the column cannot close) |
+| `collapsible: false` | The column stops at 60px (or `minWidth`) and never closes |
+
+Colour of the double bar: `--rg-collapsed-marker` (default: the text colour). The `rg-grid__col--collapsed` class is on the header and cells of a closed column, and `rg-grid__resizer--collapsed` is on the bar:
+
+```css
+:root { --rg-collapsed-marker: #dc2626; }
+.rg-grid__resizer--collapsed { cursor: pointer; }
+```
+
+A closed column is only hidden, not removed: it is still in the data, in exports and in `onViewChange`. To remove it from the grid for good use `hidden` / the column menu ([6.17](#617-resize-pin-and-hide-columns)).
 
 **Pinning.** Add `pinned: "left"` or `"right"` to keep a column visible while the rest scrolls sideways. Pinned columns are moved to the edges (left-pinned first, right-pinned last), keep their order among themselves, and have an opaque background.
 
@@ -2156,7 +2225,8 @@ Header and footer *elements* are drawn on the page's colour, so they blend into 
 | `sheetName` | `"Sheet1"` | Excel only: the worksheet's name |
 | `jsonKeys` | `"field"` | JSON only: use each column's `"field"` or its `"header"` text as the key |
 | `jsonIndent` | `2` | JSON only: spaces of indentation (`0` for one line) |
-| `pdf` | | PDF only: see above |
+| `pdf` | | PDF only: an object, or an array of objects for several layouts ([6.72](#672-several-pdf-layouts-pdf-as-an-array-and-the-checkbox-character)) |
+| `pdfPreset` | `0` | With a `pdf` array, from code: which layout to use (position or `id`) |
 
 **What goes in the file.** The header row uses the column header names. Cell values are the displayed text (the result of `valueFormatter`, `Yes` / `No` for booleans), except that dates are written as `YYYY-MM-DD`. Numbers therefore export formatted (`$52,000`) unless you give an `exportValue`. To decide a column's value yourself, add `exportValue`:
 
@@ -2167,7 +2237,7 @@ Header and footer *elements* are drawn on the page's colour, so they blend into 
 }
 {
   field: "salary",
-  valueFormatter: (v) => `$${v.toLocaleString()}`,              // shown as $52,000
+  valueFormatter: ({ value: v }) => `$${v.toLocaleString()}`,              // shown as $52,000
   exportValue: (v) => v,                                        // exported as 52000, so a spreadsheet can add it up
 }
 ```
@@ -2189,6 +2259,12 @@ const text = api.current?.getCsv();                                     // the C
 | --- | --- |
 | `getCsv(options?)` | Returns the CSV text without downloading it |
 | `exportCsv(options?)` | Downloads a CSV file |
+| `undo()` / `redo()` / `canUndo()` / `canRedo()` / `clearHistory()` | Undo history ([6.51](#651-undo-and-redo)) |
+| `addRow(row?, { index?, position? })` / `deleteRows(ids?)` | Add and delete rows ([6.54](#654-add-and-delete-rows)) |
+| `getState()` / `setState(partial)` / `resetState()` | The layout as data ([6.56](#656-remember-the-layout-statekey-getstate-setstate)) |
+| `expandRow(id)` / `collapseRow(id)` / `expandAllGroups()` / `collapseAllGroups()` | Openable rows and row groups ([6.53](#653-open-a-row-renderdetail-and-group-rows-groupby)) |
+| `autoSizeColumn(field)` / `autoSizeColumns()` | Fit to content ([6.57](#657-fit-a-column-to-its-content)) |
+| `getColumnGroups()` / `setColumnGroups(groups \| null)` / `setColumnOrder(fields \| null)` | Column order and groups ([6.45](#645-moving-columns-and-groups-and-moving-columns-in-and-out-of-groups)) |
 | `getSelectedRows()` | The selected row objects |
 | `getSelectedRowIds()` | The selected ids |
 | `selectAll()` | Selects every selectable row matching the search and filters |
@@ -2327,7 +2403,7 @@ function toParams(f: Record<string, FilterValue>) {
   type: "number",
   align: "right",
   sortable: true,
-  valueFormatter: (v) => (v == null ? "" : money.format(v)),
+  valueFormatter: ({ value: v }) => (v == null ? "" : money.format(v)),
   valueParser: (text) => Number(text.replace(/[$,]/g, "")),
   validate: (v) => Number.isFinite(v),
 }
@@ -2660,9 +2736,9 @@ const UserSkeleton = ({ rowIndex }: SkeletonCellProps) => (
 );
 
 const columns: ColumnDef<User>[] = [
-  { field: "name",   header: "Name",   skeleton: UserSkeleton },   // custom placeholder
-  { field: "email",  header: "Email" },                            // default bar
-  { field: "status", header: "Status", skeleton: () => <span className="inline-block h-5 w-14 rounded-full bg-gray-200" /> },
+  { field: "name",   headerName: "Name",   skeleton: UserSkeleton },   // custom placeholder
+  { field: "email",  headerName: "Email" },                        // default bar
+  { field: "status", headerName: "Status", skeleton: () => <span className="inline-block h-5 w-14 rounded-full bg-gray-200" /> },
 ];
 
 <DataGrid rows={rows} columns={columns} loading={loading} loadingRows={8} />
@@ -2904,35 +2980,1532 @@ Rows that appear in an empty grid (the first load, right after the skeleton) jus
 <DataGrid rowAnimation="fade" rowAnimationDuration={200} rowAnimationStagger={10} ... />
 ```
 
-### 6.27 Known limitations
+### 6.39 `onViewChange` and `getRows`: the sorted and filtered records
 
-Not included:
+`onSortChange` and `onFiltersChange` only report the settings. `onViewChange` gives you the rows themselves, after the search, filters and sort, together with those settings:
 
-- **Column reordering** (by design)
-- Row grouping, tree data, row detail panels and column spanning
-- Infinite scroll in server mode (paging is used instead)
-- Saving column widths or visibility between visits (use `onColumnVisibilityChange` and your own storage)
-- Variable row heights while virtualizing
+```tsx
+import type { GridView } from "react-gridix";
 
-Behaviours to be aware of:
+<DataGrid
+  rows={users}
+  columns={columns}
+  searchable
+  pagination
+  onViewChange={(view: GridView<User>) => {
+    view.rows;          // the rows on screen now (the current page), your own objects
+    view.filteredRows;  // every row matching the search and filters, in the current sort order (all pages)
+    view.totalRows;     // view.filteredRows.length
+    view.sort;          // [{ field: "age", direction: "desc" }]
+    view.filters;       // { name: "ann" }
+    view.search;        // "n1"
+    view.page;          // 0
+    view.pageSize;      // 10
 
-- Text filters match by substring (`active` also matches `inactive`). Use `filterType: "exact"` or `"select"` for exact choices.
-- Only one filter popup is open at a time.
-- Stripes and the row animation restart on every page, sort, search or filter change.
-- `pageSize` is read once, on mount (use `onPageSizeChange`). `defaultSort` and `defaultSelectedRowIds` are read once too: to change them later, control the state.
-- `rows` must keep a stable identity between renders, otherwise edits are discarded (see [6.9](#69-editing)).
-- `onRowClick` also fires for clicks inside a cell that is being edited.
-- A `valueParser` that returns `NaN` stores `NaN`. Add `validate: (v) => Number.isFinite(v)` to reject it.
-- `virtualize` needs fixed-height rows. A cell with wrapped text will be cut off.
-- Pinned columns only stick when the table is wider than its container.
-- In `serverSide` mode the grid cannot export or select rows it has never loaded.
-- The date calendar starts weeks on Sunday and has no week numbers or time of day.
-- Excel export writes one worksheet. It does not carry the grid's colours or fonts, only a styled header row.
-- The PDF is styled by its own `pdf` options. It only copies the grid's look when `matchGridStyle` is on, and then only colours, stripes, borders and text size, not fonts or exact spacing.
-- PDF text uses jsPDF's built-in Western European fonts unless you register another one (`pdf.fontName`). A PDF header / footer element is a picture: its text cannot be selected.
-- Rows that leave play their exit animation as a copy in place; the table closes the gap when the animation ends instead of sliding the rows below up.
+    setMatching(view.filteredRows);   // e.g. keep them for a chart, a total or a "send to all" button
+  }}
+/>
+```
 
----
+- It fires after a sort, filter, search, page or data change, and once when the grid first shows data.
+- It does not fire while the loading skeleton is shown, and not twice for the same content.
+- In `serverSide` mode the grid does not sort or filter, so `rows` is whatever your server returned for this page. Use `onQueryChange` for the settings.
+
+To read the rows only when you need them (a button click, a save), use `apiRef`:
+
+```tsx
+const api = useRef<DataGridApi<User> | null>(null);
+
+<button onClick={() => console.log(api.current?.getRows())}>Log matching rows</button>   // filtered (default)
+api.current?.getRows("visible");    // the current page
+api.current?.getRows("selected");   // the selected rows
+```
+
+### 6.40 Every row needs its own id
+
+Cells are found, focused and edited by the row's id, so `getRowId` must return a **unique** value for every row:
+
+```tsx
+<DataGrid rows={students} getRowId={(s) => s.id} ... />            // good: unique
+<DataGrid rows={marks} getRowId={(m) => `${m.studentId}-${m.exam}`} ... />   // several rows per student: combine fields
+```
+
+If it returns `undefined`, an empty value, or the same id for several rows, the grid prints a warning in the browser console (`[react-gridix] getRowId ...`) and falls back to an internal id so it keeps working. Before this fallback, a repeated id made every row look like one row: a double-click scrolled to the last cell of the column and editing never started. Fix the cause by returning a unique value; selection and `onCellEdit` report the id you return.
+
+### 6.41 Validation popup above the cell
+
+When an edit is rejected, a red popup with the reason appears above the cell, with a small arrow pointing at it. The editor stays open and turns red, so the user fixes the value and presses Enter again.
+
+`validate(value, row)` may return:
+
+| Return value | Result |
+|---|---|
+| `true`, `undefined`, `null`, `""` | The value is accepted and saved |
+| `false` | Rejected. The popup shows the column's `validationMessage`, or "Invalid value" |
+| A non-empty string | Rejected. The popup shows that text |
+
+**Example: messages written per rule**
+
+```tsx
+const columns: ColumnDef<Student>[] = [
+  {
+    field: "name",
+    header: "Name",
+    // Return the error text, or true when the value is fine
+    validate: (v) => (String(v).trim() === "" ? "Name is required" : true),
+  },
+  {
+    field: "age",
+    header: "Age",
+    type: "number",
+    validate: (v) => {
+      if (typeof v !== "number") return "Age is required";
+      if (v < 18) return "Age must be 18 or more";
+      if (v > 120) return "That age looks wrong";
+      return true;
+    },
+  },
+  {
+    field: "email",
+    header: "Email",
+    // Plain false: the popup uses validationMessage
+    validate: (v) => /^\S+@\S+\.\S+$/.test(String(v)),
+    validationMessage: "Enter an email like name@school.com",
+  },
+];
+```
+
+**Messages the grid writes itself** (you do not need `validate` for these):
+
+| Situation | Popup text |
+|---|---|
+| Text in a `type: "number"` column is not a number | Enter a valid number |
+| Text in a `type: "date"` column is not a date | Enter a valid date (YYYY-MM-DD) |
+| A date outside `dateMin` / `dateMax` | Pick a date on or after 2020-01-01 (or "on or before", or "between ... and ...") |
+
+**Example: also tell your own system (toast, log)**
+
+```tsx
+<DataGrid
+  columns={columns}
+  rows={rows}
+  editable
+  onRowsChange={setRows}
+  // Fires for every rejected edit. The popup is already shown.
+  onValidationError={({ field, value, message, rowId }) => {
+    console.warn(`Row ${rowId}, ${field}: "${value}" rejected: ${message}`);
+  }}
+/>
+```
+
+**Behaviour**
+
+- **Position.** The popup is drawn in `document.body`, so a scrolling grid, a sticky header or `overflow: hidden` never cuts it off. It follows the cell while the page or grid scrolls, drops below the cell when there is no room above, and hides when the cell scrolls out of view.
+- **When it disappears.** When the user types again, presses Esc, saves a valid value or starts editing another cell. If the user clicks away, the invalid edit is discarded, the old value comes back and the popup stays for about 3.5 seconds so the reason is not lost.
+- **Checkboxes and your own components.** `updateValue(value)` in a `cellRenderer` runs the same `validate`. When it is rejected there is no editor to keep open, so the popup shows for about 3.5 seconds above the cell.
+- **Header checkboxes** (`headerCheckbox`) skip rows where `validate` rejects the value, without a popup.
+- **Screen readers.** The popup has `role="alert"`, and the invalid editor has `aria-invalid="true"`.
+
+**Styling.** CSS variables (set them on the grid, on `body`, or inside a `[data-rg-theme]` block):
+
+```css
+:root {
+  --rg-validation-bg: #b91c1c;        /* popup and arrow colour (default #dc2626) */
+  --rg-validation-text: #fff;         /* text colour (default #fff) */
+  --rg-validation-radius: 6px;        /* corner radius (default 8px) */
+  --rg-validation-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+```
+
+Or use the `validationPopup` slot for a class or inline style:
+
+```tsx
+<DataGrid
+  classNames={{ validationPopup: "my-error-popup" }}
+  styles={{ validationPopup: { fontSize: 14, maxWidth: 360 } }}
+  ...
+/>
+```
+
+```css
+/* The class is on the popup itself. It sits in document.body, so write the selector without a grid parent. */
+.my-error-popup { font-weight: 600; }
+```
+
+### 6.42 Customizing the validation popup, and selecting a cell with one click
+
+**Validation popup, four ways to style it** (from simple to full control):
+
+```css
+/* 1. CSS variables, for every popup */
+:root { --rg-validation-bg: #92400e; --rg-validation-text: #fff7ed; --rg-validation-radius: 4px; }
+```
+
+```tsx
+// 2. Per column: a class and/or inline style (an amber warning on one column, red on the others)
+{ field: "email", validationClassName: "warn", validationStyle: { background: "#92400e" }, validate: ... }
+
+// 3. For all popups: the `validationPopup` slot
+<DataGrid classNames={{ validationPopup: "my-popup" }} styles={{ validationPopup: { fontSize: 14 } }} />
+
+// 4. Your own content inside the popup (icon, bold text, a link). Position and arrow stay.
+<DataGrid
+  renderValidation={({ message, column }) => (
+    <span><b>{column.header}:</b> {message}</span>
+  )}
+/>
+```
+
+The popup is in `document.body`, so write your CSS without a grid parent (`.my-popup { ... }`, not `.my-grid .my-popup`).
+
+**Selecting a cell with one click.** A single click now selects the cell, like Tab or the arrow keys do. It gets a ring when the grid has `keyboardNavigation` (the ring is drawn with `box-shadow`, so a global `outline: none` in your app does not hide it; the cell has the `rg-grid__td--active` class and `:focus`) and does **not** start editing. What happens next:
+
+| You do | Result |
+|---|---|
+| Click once | The cell is selected, no editor |
+| Double-click, Enter or F2 | Starts editing, keeping the old value |
+| Start typing | Starts editing with what you typed (like Excel) |
+| Arrow keys (with `keyboardNavigation`) | Moves the selection |
+| Tab / Shift+Tab | Moves to the next cell |
+
+**The ring and `keyboardNavigation`.** The ring around the selected cell is shown when the grid has `keyboardNavigation`. Without it the grid draws no ring, but a click still selects the cell (typing and Enter work). To see a ring on a grid without `keyboardNavigation`, set its colour, or style the active cell yourself:
+
+```tsx
+<DataGrid keyboardNavigation ... />            {/* arrow keys work, the selected cell has a ring */}
+<DataGrid ... />                               {/* click selects, no ring */}
+```
+
+```css
+/* any colour turns the ring on, even without keyboardNavigation */
+:root { --rg-active-cell-ring: #059669; }
+
+/* or mark the active cell your own way (works with or without keyboardNavigation) */
+.rg-grid__td--active { background: #ecfdf5; font-weight: 600; }
+```
+
+```css
+/* Change the ring colour, tint the selected cell, or hide the ring */
+:root {
+  --rg-active-cell-ring: #059669;                 /* ring colour (default: --rg-primary) */
+  --rg-active-cell-bg: rgba(5, 150, 105, 0.12);   /* tint, stripes and colours stay visible under it */
+  /* --rg-active-cell-ring: transparent;           turns the ring off */
+}
+```
+
+```css
+/* Full control with the class */
+.rg-grid__td--active { font-weight: 600; }
+```
+
+### 6.43 Moving columns by dragging their headers
+
+Add `reorderableColumns` to let users drag a header to a new position.
+
+```tsx
+<DataGrid columns={columns} rows={rows} reorderableColumns />
+```
+
+While dragging, the header and its cells fade, a label with the column name follows the pointer, and a bar on a header edge shows where the column will land. Release to drop. Press Esc to cancel. A plain click on a header still sorts it, and a drag never sorts.
+
+| Rule | Detail |
+|---|---|
+| Mouse and pen | Drag a header. The drag starts after the pointer moved 5px. |
+| Touch | A finger can drag a header (headers have `touch-action: none`). Scroll the grid by starting the touch on a cell. The keyboard shortcut, the `columnOrder` prop and `apiRef.setColumnOrder` also work. |
+| Keyboard | Focus a header (Tab) and press **Alt+Shift+Left** or **Alt+Shift+Right**. Focus stays on the header. |
+| Pinned columns | A column moves only inside its group: pinned left, normal, pinned right. |
+| Locked columns | `reorderable: false` on a column: it cannot be dragged, and no move is allowed to push it to another position (so columns cannot be moved across it). |
+| Hidden columns | Stay where they are in the order, and keep their place when shown again. |
+| Closed columns (width 0) | Cannot be dragged or used as a drop target (see 6.17). |
+| Near the edge | Dragging near the left or right edge of the grid scrolls it sideways. |
+| Sliding | After a drop, a keyboard move or `setColumnOrder`, the header and cells of every column that changed place slide to the new position (220ms). Set `columnMoveAnimation={400}` for slower or `false` for none. Skipped when the user's system asks for reduced motion. |
+| Everything follows | Cells, the Columns menu, CSV / Excel / JSON / PDF exports and `apiRef.getCsv()` all use the new order. |
+
+**Example: the sliding speed**
+
+```tsx
+<DataGrid reorderableColumns columnMoveAnimation={400} ... />   {/* slower: 400ms */}
+<DataGrid reorderableColumns columnMoveAnimation={false} ... />  {/* no sliding, columns jump */}
+```
+
+**Example: lock one column**
+
+```tsx
+const columns: ColumnDef<Learner>[] = [
+  { field: "learner", headerName: "LEARNER", reorderable: false }, // stays where it is
+  { field: "marks.paper_1", headerName: "PAPER 1" },
+  { field: "marks.paper_2", headerName: "PAPER 2" },
+];
+<DataGrid columns={columns} rows={rows} reorderableColumns />
+```
+
+**Example: save the order and restore it next time (localStorage)**
+
+```tsx
+"use client";
+import { useEffect, useState } from "react";
+
+export default function Page() {
+  // undefined until the saved order is read (localStorage only exists in the browser)
+  const [order, setOrder] = useState<string[] | undefined>();
+  useEffect(() => {
+    const saved = localStorage.getItem("learner-columns");
+    setOrder(saved ? JSON.parse(saved) : []);
+  }, []);
+
+  if (order === undefined) return null;
+  return (
+    <DataGrid
+      columns={columns}
+      rows={rows}
+      reorderableColumns
+      columnOrder={order}                       // controlled: the page owns the order
+      onColumnOrderChange={(fields) => {
+        setOrder(fields);                       // show it
+        localStorage.setItem("learner-columns", JSON.stringify(fields)); // keep it
+      }}
+    />
+  );
+}
+```
+
+**Example: start with an order, let the grid manage it afterwards**
+
+```tsx
+<DataGrid columns={columns} rows={rows} reorderableColumns defaultColumnOrder={["learner", "marks.paper_2", "marks.paper_1"]} />
+```
+
+Fields that are not listed in `columnOrder` / `defaultColumnOrder` keep their own place, so a column added later does not jump to the front or the end.
+
+**Example: a "Reset order" button**
+
+```tsx
+const api = useRef<DataGridApi<Learner> | null>(null);
+
+<button onClick={() => api.current?.setColumnOrder(null)}>Reset column order</button>
+<DataGrid apiRef={api} reorderableColumns columns={columns} rows={rows} />
+
+// api.current?.getColumnOrder()  ->  ["learner", "marks.paper_1", ...] in the order shown now
+// api.current?.setColumnOrder(["marks.paper_1", "learner"])  // set it from code
+```
+
+`setColumnOrder(null)` goes back to the order of the `columns` array. Both calls `onColumnOrderChange`.
+
+**Styling.**
+
+```css
+:root {
+  --rg-reorder-indicator: #059669;       /* colour of the outline around the faint copy (default: --rg-primary) */
+  --rg-drag-gap-bg: rgba(5, 150, 105, .12);  /* the tint of the gap where the column will land */
+  --rg-drag-ghost-opacity: 0.5;          /* how faint the copy that follows the pointer is (default 0.6) */
+}
+.rg-grid__drag-ghost { box-shadow: 0 10px 30px rgba(0,0,0,.35); }  /* the copy of the whole column / row */
+.rg-grid__th--dragging, .rg-grid__col--dragging { box-shadow: none; }  /* the gap itself (header and cells) */
+```
+
+While a column is dragged the other columns slide aside and leave a **gap**, so you can see exactly where it will land. A faint copy of the whole column (header and the cells on screen) follows the pointer.
+
+### 6.44 Column groups (a master header above columns)
+
+A group is written inside `columns` like a column, with a `headerName` and a list of `children`. The children are ordinary column definitions: the same options, the same nested `field` names, written exactly like the columns outside a group.
+
+```tsx
+const columns: Array<ColumnDef<Result> | ColumnGroupDef<Result>> = [
+  { field: "learner", headerName: "Learner" },            // a loose column: it spans all header rows
+  {
+    headerName: "Sciences",                                // the master header
+    groupId: "sciences",                                   // optional: a name for events and saving (default: headerName)
+    children: [
+      { field: "marks.maths", headerName: "Maths", sortable: true },
+      { field: "marks.physics", headerName: "Physics", resizable: true },
+    ],
+  },
+  { headerName: "Languages", children: [{ field: "marks.english", headerName: "English" }, { field: "marks.kiswahili", headerName: "Kiswahili" }] },
+];
+
+<DataGrid columns={columns} rows={rows} />
+```
+
+Sorting, filters, editing, pinning, resizing, the Columns menu and exports all work on the children as on any column, because the grid works with the flat list of children. Exports repeat the master headers as extra header rows ([6.58](#658-group-headers-in-exports)). Groups can contain groups ([6.66](#666-styling-and-configuring-master-headers)).
+
+| Group option | Description |
+| --- | --- |
+| `headerName` | The text of the master header |
+| `groupId` | A unique name. Used by `onColumnGroupsChange`, `columnGroups` and the drag events. Default: `headerName` |
+| `children` | The column definitions inside the group |
+| `reorderable` | `false` stops users from dragging this master header (default `true`) |
+| `className` / `style` | For the master header cell |
+| `headerRenderer` | `({ groupId, headerName, fields, collapsed }) => ReactNode`: your own content for the master header. More options: [6.66](#666-styling-and-configuring-master-headers) |
+
+To style every master header at once use `classNames.groupHeader` / `styles.groupHeader` (or the CSS class `.rg-grid__th--group`).
+
+Notes:
+- One level of groups is supported. A group inside a group is flattened into the outer one.
+- A group header is only as wide as its visible children. Hide all the children (Columns menu) and the master header goes too.
+- Pinned columns: pin all the children of a group on the same side and the master header sticks too. Columns can only be moved inside their own zone (pinned-left, normal, pinned-right).
+- With groups the table uses `<colgroup>` to take the widths, so `width`, `flex` and resizing keep working.
+
+### 6.45 Moving columns and groups, and moving columns in and out of groups
+
+With `reorderableColumns` on the grid:
+
+```tsx
+<DataGrid columns={columns} rows={rows} reorderableColumns />
+```
+
+| You drag | What happens |
+| --- | --- |
+| A child header, sideways | The other columns slide aside to leave a gap. Drop it there. It stays in its group while it moves between the group's columns |
+| A child header **up to the master header row** (the top row) and past the group | It leaves the group and becomes a loose column outside it (a group that loses its last child disappears) |
+| A child (or a loose column) between the columns of **another group**, with the pointer on the lower header row | It joins that group, at that place |
+| A master header | The whole group moves, children together |
+| Esc while dragging | Cancels. Everything slides back |
+
+How the grid decides: it lays out the columns that are **not** being dragged and drops the dragged column into the gap that is closest to it. Over the master header row a column always goes **outside** the group it is next to; over the column headers it goes **inside**.
+
+Locked things: `reorderable: false` on a column keeps it in place (nothing can be moved across it), and `reorderable: false` on a group stops that master header being dragged. The keyboard also works: focus a column header and press **Alt+Shift+Left / Right**. A column that reaches the edge of its group steps out of it, and one that moves between the columns of another group steps into it.
+
+**Remembering the layout.** The order and the group of every column are reported, and can be given back:
+
+```tsx
+// Read what was saved earlier (null when nothing was saved: the grid then uses the columns definition)
+const order: string[] | undefined = JSON.parse(localStorage.getItem("order") ?? "null") ?? undefined;
+const groups: Record<string, string | null> | undefined = JSON.parse(localStorage.getItem("groups") ?? "null") ?? undefined;
+
+<DataGrid
+  columns={columns}
+  rows={rows}
+  reorderableColumns
+  defaultColumnOrder={order}                 // start with the saved order ...
+  defaultColumnGroups={groups}               // ... and the saved groups
+  onColumnOrderChange={(o) => localStorage.setItem("order", JSON.stringify(o))}
+  onColumnGroupsChange={(g) => localStorage.setItem("groups", JSON.stringify(g))}
+/>
+// groups looks like { learner: null, "marks.maths": "sciences", "marks.physics": "sciences", "marks.english": "languages" }
+```
+
+`columnOrder` / `columnGroups` (controlled) work like their `default...` versions but you keep the state. The api has `getColumnOrder()`, `setColumnOrder(fields | null)`, `getColumnGroups()` and `setColumnGroups(groups | null)`. Passing `null` to either goes back to the `columns` definition (its order and its groups).
+
+A column can only join groups that exist in the `columns` definition (a drag cannot make a new group).
+
+### 6.46 Moving rows by dragging
+
+```tsx
+<DataGrid columns={columns} rows={rows} getRowId={(r) => r.id} reorderableRows />
+```
+
+A handle column (`⋮⋮`) appears at the start of each row. Drag a handle up or down: the rows slide aside and leave a gap where the row will land, and a faint copy of the whole row follows the pointer. Keyboard: focus a handle and press **Alt+Shift+Up / Down**. Esc cancels a drag. The grid scrolls by itself when the pointer is near the top or bottom edge.
+
+Things to know:
+- The grid keeps the new order in its own copy of the rows. Use `onRowMove` to save it (for example to send the new order to your server).
+- It works while the grid shows rows in their own order. While a **sort** is active, or with `serverSide`, or while loading, the handles are dimmed and cannot be used (a sort would put the rows straight back).
+- With a search or filters active a row can still be moved: it lands next to the row you dropped it by in the full data.
+- With pagination a row moves inside its page. With `virtualize` it works too.
+
+```tsx
+<DataGrid
+  columns={columns}
+  rows={rows}
+  getRowId={(r) => r.id}
+  reorderableRows
+  onRowMove={(e) => {
+    setRows(e.rows);                         // all rows in the new order: keep them in your state
+    save(e.rowId, e.fromIndex, e.toIndex);   // or tell your server
+  }}
+/>
+```
+
+`rowMoveAnimation` sets the sliding time (`true` = 180ms, a number = ms, `false` = none).
+
+### 6.47 Drag events
+
+| Prop | Called with | When |
+| --- | --- | --- |
+| `onColumnDragStart` | `{ type: "column" \| "group", id, fields, fromGroup }` | The pointer moved 5px with the button down on a header |
+| `onColumnDragEnd` | `{ type, id, fields, fromGroup, toGroup, cancelled, order, groups }` | The drop, or Esc. `cancelled: true` means nothing changed |
+| `onColumnOrderChange` | `fields: string[]` | The order changed (drop, keyboard or api) |
+| `onColumnGroupsChange` | `{ field: groupId \| null }` | Which column is in which group changed |
+| `onRowDragStart` | `{ row, rowId, index }` | A row handle was dragged 5px |
+| `onRowMove` | `{ row, rowId, fromIndex, toIndex, targetId, side, rows }` | A row was dropped at a new place |
+| `onRowDragEnd` | `{ row, rowId, index, cancelled }` | The drag ended (after `onRowMove` when it moved) |
+
+```tsx
+<DataGrid
+  reorderableColumns
+  reorderableRows
+  onColumnDragStart={(e) => console.log("lifting", e.type, e.id)}
+  onColumnDragEnd={(e) => console.log(e.cancelled ? "cancelled" : `dropped in ${e.toGroup ?? "no group"}`, e.order)}
+  onRowDragStart={(e) => console.log("lifting row", e.rowId)}
+  onRowMove={(e) => console.log(`row ${e.rowId}: ${e.fromIndex} -> ${e.toIndex}`)}
+  onRowDragEnd={(e) => e.cancelled && console.log("row drag cancelled")}
+/>
+```
+
+### 6.48 Sizing columns with `flex`
+
+`flex` works like CSS `flex-grow`: the free width of the grid is shared by the columns that have it, in proportion.
+
+```tsx
+const columns = [
+  { field: "name", headerName: "Name", flex: 2 },        // twice the share of the others
+  { field: "email", headerName: "Email", flex: 1 },
+  { field: "role", headerName: "Role", flex: 1, minWidth: 120 },   // never narrower than 120px
+  { field: "id", headerName: "ID", width: 80 },           // fixed 80px: it is taken out before the rest is shared
+];
+```
+
+With a 1000px grid: ID is 80px, the other 920px are shared 2 : 1 : 1, so Name is 460px, Email and Role 230px.
+
+- The free space is the grid's width minus the columns with a numeric `width` (and the checkbox / handle columns). It is measured again when the grid is resized.
+- `minWidth` (default 50 for flex columns) stops a flex column getting too narrow, and `maxWidth` too wide. When the columns do not fit, the grid scrolls sideways.
+- Once the user resizes a column by dragging, all widths freeze at what they are at that moment.
+- As soon as one column has `flex`, a column with neither `width` nor `flex` is 150px wide.
+- `flex` wins over `width` on the same column.
+
+### 6.49 Selecting a block of cells
+
+`cellSelection` lets users select a rectangle of cells, like a spreadsheet. Turn it on, and listen to the block with `onCellSelectionChange`.
+
+```tsx
+<DataGrid
+  columns={columns}
+  rows={rows}
+  getRowId={(r) => r.id}
+  cellSelection
+  onCellSelectionChange={(block) => {
+    // block is null when nothing is selected
+    if (block) console.log(`${block.rows.length} rows x ${block.fields.length} columns`, block.rowIds, block.fields);
+  }}
+/>
+```
+
+| Do this | To get |
+| --- | --- |
+| Drag from one cell to another | A block. The grid scrolls by itself near the edges |
+| Click a cell, then Shift+click another | The block between them |
+| Shift+Arrow (with `keyboardNavigation`) | Grow the block one cell |
+| Ctrl+A (Cmd+A) | All cells |
+| Esc | Clear the block |
+
+The first cell you clicked keeps its ring and the block is tinted. Change the tint with `--rg-range-bg`:
+
+```css
+.my-grid { --rg-range-bg: rgba(16, 185, 129, 0.18); }
+```
+
+Clicking inside an editor, a checkbox or a button does not start a block. The block is remembered by row id and column, so it follows the cells when you sort. `onCellSelectionChange` gives `{ rowIds, fields, rows }`.
+
+### 6.50 Copy, cut and paste
+
+Add `clipboard`. Ctrl+C, Ctrl+X and Ctrl+V (Cmd on a Mac) work on the selected block (with `cellSelection`) or on the focused cell. The text is tab separated, so it pastes into Excel and Google Sheets, and text copied from them pastes into the grid.
+
+```tsx
+<DataGrid
+  columns={columns}
+  rows={rows}
+  onRowsChange={setRows}
+  getRowId={(r) => r.id}
+  cellSelection
+  clipboard
+  undoRedo                                   // a whole paste is ONE undo step
+  onCopyCells={(e) => console.log(e.cut ? "cut" : "copied", e.text)}
+  onPasteCells={(e) => {
+    console.log(`pasted ${e.pasted} cells`);
+    // cells that `validate` refused, with the reason
+    e.rejected.forEach((r) => console.warn(r.rowId, r.field, r.value, r.message));
+  }}
+/>
+```
+
+Rules of paste:
+
+- It starts at the top-left cell of the block (or the focused cell) and goes right and down. Text longer than the rows you have is ignored past the last row.
+- Each cell goes through the column's `validate`, `type` and `editable`. Cells that are not editable are skipped quietly. A refused cell is listed in `onPasteCells` and the first one shows the validation popup.
+- Pasting **one** value into a bigger block fills the whole block, like a spreadsheet. Copy `75`, select 20 marks, paste.
+- Delete clears the selected cells that can be edited (also one undo step). `type: "boolean"` columns accept `true`, `false`, `yes`, `no`, `1`, `0`.
+- A date is copied as `YYYY-MM-DD`, a number without its formatting, so what you paste back is exact.
+- Inside a text box (an open editor, the search box) the browser's own copy and paste are used.
+
+Every pasted cell fires `onCellEdit` with `source: "paste"`, so a save handler you already have keeps working:
+
+```tsx
+onCellEdit={(e) => {
+  if (e.source === "paste" || e.source === "clear") queueSave(e.rowId, e.field, e.newValue);
+}}
+```
+
+### 6.51 Undo and redo
+
+```tsx
+<DataGrid columns={columns} rows={rows} getRowId={(r) => r.id} onRowsChange={setRows} undoRedo />
+// undoRedo={200}   // how many steps to keep (default 100)
+```
+
+Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes (Cmd on a Mac) while a cell is focused. These steps are recorded: an edit, a paste, clearing cells, `addRow`, `deleteRows`. A paste or clear of many cells is one step.
+
+Steps remember rows **by id**, so give the grid `getRowId`. A step whose row has gone (deleted by your code) is skipped.
+
+Undo and redo fire `onCellEdit` with `source: "undo"` or `"redo"` (`oldValue` and `newValue` are already swapped for the direction), so your saving code stays correct:
+
+```tsx
+onCellEdit={(e) => {
+  // e.source is "edit" | "paste" | "clear" | "undo" | "redo" ...
+  save(e.rowId, e.field, e.newValue);
+}}
+```
+
+From code, and for your own buttons:
+
+```tsx
+const api = useRef<DataGridApi<Row> | null>(null);
+<DataGrid apiRef={api} ... undoRedo />
+
+<button disabled={!api.current?.canUndo()} onClick={() => api.current?.undo()}>Undo</button>
+<button onClick={() => api.current?.redo()}>Redo</button>
+<button onClick={() => api.current?.clearHistory()}>Forget history</button>   // e.g. after saving
+```
+
+`undo()` and `redo()` return `false` when there was nothing to do.
+
+### 6.52 Conditional cell styles (`cellRules`)
+
+Style a cell by its value, without a function for every column. A rule is `{ when, className?, style? }`. The `when` is an object of tests (all must hold), or a function.
+
+```tsx
+const columns = [
+  {
+    field: "maths",
+    headerName: "Maths",
+    type: "number",
+    cellRules: [
+      { when: { lt: 50 }, style: { background: "#fee2e2", color: "#991b1b", fontWeight: 600 } },  // fail
+      { when: { gte: 80 }, className: "mark-high" },                                              // distinction
+      { when: { empty: true }, style: { background: "#fef9c3" } },                                // missing
+    ],
+  },
+  {
+    field: "status",
+    headerName: "Status",
+    cellRules: [
+      { when: { in: ["Absent", "Left"] }, style: { opacity: 0.5 } },
+      { when: { contains: "late" }, className: "is-late" },          // not case sensitive
+      { when: (p) => p.row.total > 400, style: { fontWeight: 700 } }, // any logic you like
+    ],
+  },
+];
+```
+
+Tests: `gt`, `gte`, `lt`, `lte`, `eq`, `ne`, `between: [low, high]` (inclusive), `empty: true | false`, `in: [...]`, `contains`, `startsWith`, `endsWith`. Number tests never hold for an empty cell, so `{ lt: 50 }` does not paint blanks red.
+
+Several rules can match one cell: classes are joined and styles merged, later rules winning. Rules go on top of `cellClassName` / `cellStyle`. The selected block tint is drawn over the colour, so both can be seen.
+
+### 6.53 Open a row (`renderDetail`) and group rows (`groupBy`)
+
+**Open a row.** Every row gets a chevron. It shows your content in a full-width panel under the row.
+
+```tsx
+<DataGrid
+  columns={columns}
+  rows={rows}
+  getRowId={(r) => r.id}
+  renderDetail={({ row }) => (
+    <div style={{ padding: 12 }}>
+      <strong>{row.learner}</strong> was absent {row.absences} times.
+    </div>
+  )}
+  defaultExpandedRowIds={[3]}                 // row 3 starts open
+  onExpandedRowsChange={(ids) => console.log("open:", ids)}
+/>
+```
+
+Control it from outside with `expandedRowIds` and `onExpandedRowsChange`, or from code: `api.current?.expandRow(3)`, `collapseRow(3)`. It is not available with `virtualize`.
+
+**Group rows.** Rows with the same value in a column are put together under a header row with a chevron.
+
+```tsx
+<DataGrid columns={columns} rows={rows} groupBy="stream" />
+
+// start closed, with your own header, and know when one is opened
+<DataGrid
+  columns={columns}
+  rows={rows}
+  groupBy="stream"
+  defaultGroupsCollapsed
+  groupRenderer={({ value, count, expanded }) => (
+    <span>{expanded ? "v" : ">"} Stream {String(value)} ({count} learners)</span>
+  )}
+  onGroupToggle={(e) => console.log(e.key, e.expanded)}
+/>
+```
+
+```tsx
+api.current?.collapseAllGroups();
+api.current?.expandAllGroups();
+```
+
+Sorting still works inside each group, and a group with no rows left is not drawn. Grouping works on the rows of the page that is shown, and is not available with `serverSide` or `virtualize`. Exports include every row of the page, also the ones in closed groups. Change the colours with `--rg-group-bg` and `--rg-detail-bg`.
+
+### 6.54 Add and delete rows
+
+Give the grid a `createRow` (the blank row) and use the API or the context menu.
+
+```tsx
+const [rows, setRows] = useState<Learner[]>(initial);
+const api = useRef<DataGridApi<Learner> | null>(null);
+
+<DataGrid
+  apiRef={api}
+  columns={columns}
+  rows={rows}
+  onRowsChange={setRows}
+  getRowId={(r) => r.id}
+  undoRedo
+  createRow={() => ({ id: crypto.randomUUID(), learner: "", stream: "A" })}
+  onRowAdd={(e) => console.log("added", e.rowId, "at", e.index, e.source)}
+  onRowsDelete={(e) => console.log("deleted", e.rowIds, e.source)}
+/>
+
+api.current?.addRow();                                              // at the end
+api.current?.addRow({ learner: "New" }, { position: "start" });    // at the start, with values
+api.current?.addRow({}, { index: 3 });                              // at position 3
+api.current?.deleteRows([4, 7]);                                    // by id
+api.current?.deleteRows();                                          // the selected rows
+```
+
+`addRow` returns the new row's id, `deleteRows` returns how many were deleted. Both are undo steps (when `undoRedo` is on), and undoing an add fires `onRowsDelete` with `source: "undo"`. Added and deleted rows play the row animations.
+
+### 6.55 Right-click menu
+
+```tsx
+<DataGrid columns={columns} rows={rows} getRowId={(r) => r.id} onRowsChange={setRows}
+  contextMenu clipboard undoRedo cellSelection createRow={() => ({ id: nextId() })} />
+```
+
+| Where | Items |
+| --- | --- |
+| A cell | Copy, Cut, Paste (with `clipboard`), Undo, Redo (with `undoRedo`), Insert row above / below (with `createRow`), Delete row (with `createRow`, `onRowsChange` or `onRowsDelete`) |
+| A column header | Sort ascending / descending / clear (sortable columns), Fit column to content, Fit all columns, Hide column, Reset layout |
+
+A right click outside the selected block selects that cell first, as spreadsheets do. With rows selected, "Delete row" becomes "Delete 3 rows" and acts on all of them. Keys: Up, Down, Home, End, Enter, Esc. Paste from the menu needs the browser to allow reading the clipboard (it may ask); Ctrl+V always works.
+
+**Change the menu** with `contextMenuItems`. It gets where the click happened and the built-in items, and returns the items to show:
+
+```tsx
+<DataGrid
+  contextMenu
+  contextMenuItems={(ctx, items) => {
+    if (ctx.area === "header") return items.filter((i) => i.id !== "hide-column");    // remove one
+    return [
+      ...items,
+      { id: "sep", separator: true },
+      { id: "open", label: "Open learner", shortcut: "Enter", onClick: () => open(ctx.row!) },
+      { id: "remove", label: "Remove", danger: true, disabled: ctx.row?.locked, onClick: () => api.current?.deleteRows(ctx.targetRowIds) },
+    ];
+  }}
+/>
+```
+
+`ctx` is `{ area: "cell" | "header", column, field, row?, rowId?, targetRowIds? }`. Built-in ids: `copy`, `cut`, `paste`, `undo`, `redo`, `insert-above`, `insert-below`, `delete-rows`, `sort-asc`, `sort-desc`, `sort-clear`, `hide-column`, `auto-size`, `auto-size-all`, `reset-state`. Return an empty list to show no menu (the browser's menu opens instead). The menu is drawn in `document.body` so the grid never clips it; it carries the grid's `data-rg-theme` and the classes `rg-grid-menu`, `rg-grid-menu__item`, `rg-grid-menu__item--active`, `--disabled`, `--danger`, `rg-grid-menu__shortcut` and `rg-grid-menu__separator`. Colours: `--rg-menu-bg`, `--rg-hover-bg`, `--rg-danger`.
+
+### 6.56 Remember the layout (`stateKey`, `getState`, `setState`)
+
+```tsx
+// Remember in this browser. Give each grid its own key.
+<DataGrid columns={columns} rows={rows} stateKey="marks-sheet" reorderableColumns columnMenu />
+```
+
+By default it saves the column order, groups, widths, hidden columns, sort, filters and page size, and restores them on the next visit (right after the first render, so server rendering is not affected). Choose the parts:
+
+```tsx
+<DataGrid stateKey="marks-sheet" stateParts={["columnOrder", "columnWidths", "sort"]} />
+```
+
+All parts: `columnOrder`, `columnGroups`, `columnWidths`, `hiddenColumns`, `sort`, `filters`, `search`, `pageSize`, `page`, `groupsOpen`.
+
+To keep it somewhere else (your server, a "views" list), take the state as data:
+
+```tsx
+<DataGrid
+  apiRef={api}
+  onStateChange={(state) => saveToServer(state)}      // after a short pause, whenever anything changed
+/>
+
+const view = api.current!.getState();                  // plain data (JSON safe)
+api.current!.setState(view);                           // put it back (parts you leave out stay as they are)
+api.current!.setState({ sort: [{ field: "total", direction: "desc" }] });
+api.current!.resetState();                             // the columns definition as written
+```
+
+Fields that no longer exist in `columns` are ignored when a state is restored.
+
+### 6.57 Fit a column to its content
+
+Double-click the resize edge of a header to make the column as wide as its widest content (header and the cells on screen). From code, and from the header menu:
+
+```tsx
+api.current?.autoSizeColumn("learner");
+api.current?.autoSizeColumns();          // every visible column
+```
+
+The measured width respects `minWidth` and `maxWidth`. It is a normal resize, so it is remembered with `stateKey`.
+
+### 6.58 Group headers in exports
+
+When columns are in groups, CSV, Excel and PDF exports get the group names as an extra header row above the column names. With groups inside groups there is **one extra row per level** (outer first), so three levels give three header lines above the data.
+
+```text
+,Marks,
+Name,Math,English
+Amina,81,64
+```
+
+- **CSV:** one extra line. The group name is in its first column, the others are empty.
+- **Excel:** an extra first row where each group is one merged cell. The filter and the frozen header rows include both rows.
+- **PDF:** a two-line table head; the group name spans its columns.
+- **JSON** is not changed (keys are fields or headers).
+
+The groups are the ones on screen (including groups the user rearranged). Turn it off when the file is going to be imported by another program that wants a single header line:
+
+```tsx
+<DataGrid exportable={{ formats: ["csv", "xlsx"], groupHeaders: false }} />
+api.current?.getCsv({ groupHeaders: false });
+```
+
+### 6.59 Accessibility
+
+- The table has `role="grid"` with `aria-rowcount`, `aria-colcount`; rows have `aria-rowindex` and cells `aria-colindex`. So a screen reader knows the position even when `virtualize` draws only some rows.
+- Selected rows and cells have `aria-selected`; cells that cannot be edited have `aria-readonly`; the sorted header has `aria-sort`.
+- A hidden live region (`role="status"`, `aria-live="polite"`) says what just happened: "3 cells pasted, 1 refused", "Undone: 1 cell", "Row added", "2 rows deleted", "Maths moved to position 3 of 6", "Row moved from position 2 to 5", "Group Sciences collapsed".
+- Everything done with the mouse has a key: Alt+Shift+Arrow moves headers and rows, Shift+Arrow selects, Ctrl+C / X / V / Z / Y, and on most browsers the menu key or Shift+F10 on a focused cell opens the context menu (the browser sends the same right-click event).
+- The context menu uses `role="menu"` and `role="menuitem"`.
+
+Touch: a finger can drag a column header, a group header or a row handle (they have `touch-action: none`, so a touch that starts on them does not scroll the page; scroll from a cell).
+
+### 6.60 Fill down and the fill handle
+
+Both are **off** until you add `fill`. Without it, Ctrl+D does nothing (the browser keeps its own meaning for it) and no handle is drawn.
+
+```tsx
+<DataGrid
+  columns={columns}
+  rows={rows}
+  onRowsChange={setRows}
+  getRowId={(r) => r.id}
+  cellSelection        // lets you select a block to fill; fill also works on one focused cell without it
+  undoRedo             // the whole fill is one undo step
+  fill
+  onFill={(e) => console.log(`${e.filled} cells filled by ${e.source}`, e.rowIds, e.fields)}
+/>
+```
+
+| Do this | To get |
+| --- | --- |
+| Focus a cell, press **Ctrl+D** (Cmd+D) | The cell above is copied into it |
+| Select a block, press **Ctrl+D** | The first row of the block is copied down through the block |
+| Drag the small square at the bottom right of the selection down | The block is copied into the rows you pass. A block of several rows repeats |
+
+An example of the repeat: select the marks `70` and `20` (two rows), drag the handle over three more rows, and you get `70, 20, 70, 20, 70`.
+
+Rules:
+
+- Fill goes through the same steps as paste: the column's `type` parses the text, `validate` can refuse a value, and cells that are not `editable` are skipped.
+- Row-number (`sequence`) columns are not filled. A checkbox column copies its true / false.
+- Each filled cell fires `onCellEdit` with `source: "fill"`, so your saving code does not change:
+
+```tsx
+onCellEdit={(e) => {
+  if (e.source === "fill") queueSave(e.rowId, e.field, e.newValue);
+}}
+```
+
+- `onFill` gives `{ source: "drag" | "shortcut", rowIds, fields, rows, filled }`. `rowIds`, `fields` and `rows` are the cells that were filled, not the ones copied from. `filled` counts only the cells that really changed.
+- The handle follows the selection. It is hidden while a cell is being edited or a block is being dragged. Colour: `--rg-fill-handle`.
+- Fill goes down only. To copy up, copy and paste (6.50).
+
+Turn it on and off at run time like any prop: `fill={isTeacher}`.
+
+### 6.61 Footer row (totals and averages)
+
+A summary row under the last row. It is **off** until you add `footerRow`, and each column chooses its summary with `footer`.
+
+```tsx
+const columns = [
+  { field: "learner", headerName: "Learner", footer: "count" },                  // how many rows
+  { field: "maths", headerName: "Maths", type: "number", footer: "avg" },       // average of the numbers
+  { field: "fees", headerName: "Fees", type: "number", footer: "sum" },
+  { field: "best", headerName: "Best", type: "number", footer: "max" },
+  { field: "worst", headerName: "Worst", type: "number", footer: "min" },
+];
+
+<DataGrid columns={columns} rows={rows} footerRow />
+```
+
+`footer` is one of `"sum"`, `"avg"`, `"min"`, `"max"` (numbers in the column; a number typed as text like `"75"` counts, empty cells are left out) or `"count"` (cells that have a value). A column without `footer` has an empty footer cell.
+
+**A label, and which rows are summarised:**
+
+```tsx
+<DataGrid
+  columns={columns}
+  rows={rows}
+  footerRow={{ label: "Class average", scope: "filtered" }}
+/>
+```
+
+| `scope` | Summarises |
+| --- | --- |
+| `"filtered"` (default) | Every row that matches the search and filters, on all pages |
+| `"page"` | Only the rows on the page shown |
+| `"selected"` | The selected rows (all rows while none is selected) |
+
+The `label` goes in the first column that has no `footer` of its own. With `rowSelection`, the checkbox column is empty.
+
+**Format the number** with `footerFormatter` (default: up to 2 decimals with thousands separators):
+
+```tsx
+{ field: "maths", type: "number", footer: "avg", footerFormatter: (n) => n.toFixed(1) }
+{ field: "fees", type: "number", footer: "sum", footerFormatter: (n) => `UGX ${n.toLocaleString()}` }
+```
+
+**Your own summary** with a function. It gets `{ values, rows, column }` (the values of that column in the summarised rows, those rows, and the column) and returns anything React can draw:
+
+```tsx
+{
+  field: "maths",
+  type: "number",
+  footer: ({ values }) => {
+    const marks = values.filter((v): v is number => typeof v === "number");
+    const failed = marks.filter((m) => m < 50).length;
+    return `${failed} of ${marks.length} below 50`;
+  },
+}
+```
+
+- The footer follows sorting, search, filters, edits and row changes at once.
+- With `maxHeight` or `virtualize` the footer stays at the bottom edge of the scrolling grid. In a pinned column it stays pinned.
+- Style it with `classNames.summaryRow`, `classNames.summaryCell` (and `styles.*`), or the variables `--rg-footer-bg` and `--rg-footer-text`.
+- Footers are not included in CSV, Excel, JSON or PDF exports (those hold data rows).
+
+### 6.62 `valueFormatter` gets the same props as `cellRenderer`
+
+`valueFormatter` receives **one object**, the same one `cellRenderer` gets, except `formattedValue` (the formatter makes it) and `updateValue`:
+
+| Prop | What it is |
+| --- | --- |
+| `value` | The raw value of the cell |
+| `row` | The whole row object |
+| `rowIndex` | The row's position in your `rows` array (`-1` where there is no row, for example a list of filter options) |
+| `field` | The column's `field` |
+| `column` | The column definition |
+
+```tsx
+const money = new Intl.NumberFormat("en-UG", { style: "currency", currency: "UGX", maximumFractionDigits: 0 });
+
+const columns: ColumnDef<Fee>[] = [
+  // Only the value
+  { field: "amount", valueFormatter: ({ value }) => money.format(value) },
+
+  // The value and another field of the row: "70 / 100", "45 / 50"
+  { field: "score", valueFormatter: ({ value, row }) => `${value} / ${row.outOf}` },
+
+  // The position, and which column this is (one function shared by several columns)
+  { field: "maths", valueFormatter: pct },
+  { field: "english", valueFormatter: pct },
+];
+
+function pct({ value, field, rowIndex }: ValueFormatterParams<Fee>) {
+  return value == null ? "" : `${value}%`;
+}
+```
+
+The same text is used everywhere: the cell, global search, text filters, sorting of text, the filter list of a `"select"` filter, exports and the clipboard.
+
+> **Changed:** `valueFormatter` used to be `(value, row) => string`. Move the two arguments into one object: `(v, row) => ...` becomes `({ value: v, row }) => ...`.
+
+### 6.63 Settings for every column (`defaultColumn`)
+
+```tsx
+<DataGrid
+  columns={columns}
+  rows={rows}
+  defaultColumn={{ sortable: true, resizable: true, filterable: true, minWidth: 80, align: "center" }}
+/>
+```
+
+Every column starts from `defaultColumn`, and a column's own setting wins:
+
+```tsx
+const columns = [
+  { field: "name", align: "left" },       // left: its own setting wins over the default "center"
+  { field: "maths" },                       // sortable, resizable, filterable, centred
+  { field: "notes", sortable: false },     // not sortable
+];
+```
+
+`defaultColumn` accepts anything a column definition accepts: `cellRules`, `valueFormatter`, `editable`, `tooltip`, `customFilter`... Order of strength: **the column**, then the `defaults` of its groups (nearest group first, see [6.66](#666-styling-and-configuring-master-headers)), then `defaultColumn`. It does not apply to master headers.
+
+Keep the object stable (a constant, or `useMemo`), so the columns are not rebuilt on every render.
+
+### 6.64 Header names made from fields
+
+A column without a `headerName` shows its `field`, made readable:
+
+| `field` | Header |
+| --- | --- |
+| `name` | Name |
+| `firstName` | First Name |
+| `first_name` | First Name |
+| `marks.paper_1` | Marks Paper 1 |
+| `userID` | User ID |
+| `HTMLParser` | HTML Parser |
+| `contact-phone` | Contact Phone |
+
+Camel case, underscores, dashes and dots are word breaks, each word starts with a capital, and acronyms stay together. A `headerName` always wins (`headerName: "Mobile"`; `headerName: ""` for an empty header). Boolean columns still default to an empty header and `type: "sequence"` to `#`. The same text is used in the Columns menu, exports, tooltips and screen readers. To use the function yourself: `import { humanize } from "react-gridix"`.
+
+### 6.65 A custom filter you can reuse (`customFilter`)
+
+A `customFilter` is **an object** made of the popup component and the rule. Define it once and give it to as many columns as you like.
+
+```tsx
+import type { CustomFilter } from "react-gridix";
+
+// The band of a mark
+const band = (n: number) => (n < 50 ? "Below 50" : n < 75 ? "50 to 74" : "75 and above");
+
+const bandFilter: CustomFilter<Result, string[]> = {
+  // 1. The popup. `value` is what the filter holds, `onChange` sets it (undefined clears it)
+  component: ({ column, value = [], onChange }) => (
+    <div style={{ display: "grid", gap: 6, padding: 4 }}>
+      <strong>{column.headerName}</strong>
+      {["Below 50", "50 to 74", "75 and above"].map((b) => (
+        <label key={b}>
+          <input
+            type="checkbox"
+            checked={value.includes(b)}
+            onChange={(e) => onChange(e.target.checked ? [...value, b] : value.filter((x) => x !== b))}
+          />{" "}
+          {b}
+        </label>
+      ))}
+    </div>
+  ),
+  // 2. The rule: true when the row passes. Only called while the filter is active
+  matches: ({ filterValue, value }) => filterValue.includes(band(value as number)),
+  // 3. When does it filter anything? (default: not undefined, null, "" or an empty list)
+  isActive: (v) => v.length > 0,
+};
+
+const columns: ColumnDef<Result>[] = [
+  { field: "maths", customFilter: bandFilter },      // the same object...
+  { field: "english", customFilter: bandFilter },    // ...on several columns
+  { field: "science", customFilter: bandFilter },
+];
+```
+
+A `customFilter` switches the column's filter on (you do not need `filterable: true`; set `filterable: false` to switch it off). The filter popup, the indicator dot, "Clear filter", `onFilterChange`, controlled `filters` and `getState` all work with it. The value can be anything: a string, a number, a list, an object.
+
+**The component gets** `{ column, value, onChange, close, values }`:
+
+- `column`: the column it is on, so one component can adapt (`column.headerName`, `column.type`, `column.field`).
+- `values`: the raw value of that column in **every** row, for building lists and ranges:
+
+```tsx
+// A "pick from the values" filter that works on any column
+const pickFilter: CustomFilter<Row, string[]> = {
+  component: ({ values, value = [], onChange, close }) => {
+    const options = [...new Set(values.filter((v) => v != null).map(String))].sort();
+    return (
+      <div>
+        {options.map((o) => (
+          <label key={o} style={{ display: "block" }}>
+            <input type="checkbox" checked={value.includes(o)} onChange={(e) => onChange(e.target.checked ? [...value, o] : value.filter((x) => x !== o))} /> {o}
+          </label>
+        ))}
+        <button onClick={close}>Done</button>
+      </div>
+    );
+  },
+  matches: ({ filterValue, formattedValue }) => filterValue.includes(formattedValue),
+};
+```
+
+**`matches` gets** `{ filterValue, value, formattedValue, row, column }`: what the filter holds, the raw value, the shown text, the row and the column. Return `true` to keep the row.
+
+Another example, a range with two number boxes:
+
+```tsx
+type Range = { min?: number; max?: number };
+const rangeFilter: CustomFilter<Row, Range> = {
+  component: ({ value = {}, onChange }) => (
+    <div style={{ display: "flex", gap: 6 }}>
+      <input type="number" placeholder="min" value={value.min ?? ""} onChange={(e) => onChange({ ...value, min: e.target.value === "" ? undefined : +e.target.value })} />
+      <input type="number" placeholder="max" value={value.max ?? ""} onChange={(e) => onChange({ ...value, max: e.target.value === "" ? undefined : +e.target.value })} />
+    </div>
+  ),
+  matches: ({ filterValue: { min = -Infinity, max = Infinity }, value }) => Number(value) >= min && Number(value) <= max,
+  isActive: (v) => v.min !== undefined || v.max !== undefined,
+};
+```
+
+`filterRenderer` (text only) still works. Use `customFilter` when the filter is more than a piece of text.
+
+### 6.66 Styling and configuring master headers
+
+A group takes these options (see also [6.44](#644-column-groups-a-master-header-above-columns)):
+
+| Option | Description |
+| --- | --- |
+| `align` | `"left"`, `"center"` (default) or `"right"`: the master header text |
+| `className`, `style` | Class and inline style of the master header cell |
+| `headerRenderer` | `({ groupId, headerName, fields, collapsed }) => ReactNode`: your own content |
+| `tooltip` | `(group) => ReactNode`: a tooltip ([6.68](#668-tooltips-that-return-jsx)) |
+| `reorderable` | `false`: the group cannot be dragged |
+| `collapsible`, `defaultCollapsed` | Collapsing ([6.67](#667-collapsing-a-group-hidewhencollapsed-and-the-chevron)) |
+| `defaults` | **Any column option**, given to every column inside the group (and the groups in it) |
+| `pinned`, `resizable`, `filterable`, `sortable`, `editable`, `hidden` | Shortcuts for the most used `defaults` |
+
+```tsx
+{
+  headerName: "Marks",
+  groupId: "marks",
+  align: "left",
+  className: "marks-head",
+  style: { background: "#eef2ff", fontWeight: 700 },
+  headerRenderer: ({ headerName, fields }) => <span>{headerName} <small>({fields.length})</small></span>,
+  // These are given to every child (a child's own setting wins)
+  pinned: "left",
+  resizable: false,
+  defaults: { type: "number", align: "center", filterable: true, width: 90, cellRules: [{ when: { lt: 50 }, style: { color: "crimson" } }] },
+  children: [
+    { field: "maths" },                           // number, centred, filterable, 90 wide, pinned left, not resizable
+    { field: "english", width: 120 },             // 120 wide: its own setting wins
+  ],
+}
+```
+
+**A group inside a group.** `children` can contain groups, to any depth. The header gets one row per level, and a column that is less deep spans down to the column row:
+
+```tsx
+const columns = [
+  { field: "learner" },                                       // spans all three rows
+  {
+    headerName: "Results",
+    children: [
+      { field: "average" },                                   // spans two rows
+      {
+        headerName: "Sciences",
+        children: [{ field: "maths" }, { field: "physics" }],  // third row
+      },
+      {
+        headerName: "Languages",
+        children: [{ field: "english" }, { field: "kiswahili" }],
+      },
+    ],
+  },
+];
+```
+
+A `groupId` must be unique in the whole tree (default: the `headerName`). `defaults` of an outer group reach the inner groups' columns, and an inner group's `defaults` win over the outer's. Dragging works: a column or a whole group can move within, out of and into groups at any level. In exports the header rows are repeated (one per level, see [6.58](#658-group-headers-in-exports)).
+
+### 6.67 Collapsing a group (`hideWhenCollapsed`) and the chevron
+
+Put `hideWhenCollapsed: true` on the columns that should go away when the group is collapsed:
+
+```tsx
+{
+  headerName: "Marks",
+  groupId: "marks",
+  children: [
+    { field: "total", headerName: "Total" },                       // always shown
+    { field: "maths", headerName: "Maths", hideWhenCollapsed: true },
+    { field: "english", headerName: "English", hideWhenCollapsed: true },
+  ],
+}
+```
+
+The master header now shows a **chevron** by its name. Clicking the name collapses or expands the group: the chevron turns, the columns slide away or fade back, and the neighbours move to close the gap. A group with no `hideWhenCollapsed` column has no chevron.
+
+> **Keep one column that stays.** A master header exists only while at least one of its columns is shown. Always keep a column without `hideWhenCollapsed` in the group (like `total` above), otherwise there is nothing left to click to open it again.
+
+Start collapsed, or control it from outside:
+
+```tsx
+{ headerName: "Marks", defaultCollapsed: true, children: [...] }        // in the definition
+
+<DataGrid columns={columns} defaultCollapsedGroups={["marks"]} />          // uncontrolled
+<DataGrid columns={columns} collapsedGroups={closed} onGroupCollapse={(e) => setClosed(e.collapsedGroups)} />   // controlled
+
+onGroupCollapse={(e) => console.log(e.groupId, e.collapsed, e.collapsedGroups)}
+```
+
+From code: `api.current?.collapseColumnGroup("marks")`, `expandColumnGroup("marks")`, `getCollapsedColumnGroups()`. A collapsed group is also in `getState()` (`collapsedGroups`) and is remembered by `stateKey`. With `collapsible: true` on the group the chevron shows even when no child has `hideWhenCollapsed`. Right-click the master header for "Collapse group" / "Expand group". Colour of the hover: `--rg-hover-bg`.
+
+### 6.68 Tooltips that return JSX
+
+Tooltips are **functions that return anything React can draw**, for cells, column headers and master headers. Nothing shows unless you write one.
+
+```tsx
+const columns: Array<ColumnDef<Row> | ColumnGroupDef<Row>> = [
+  {
+    field: "name",
+    // Each cell: gets the same params as cellRenderer. Return null for no tooltip on that cell
+    tooltip: ({ row, value }) => (
+      <div>
+        <strong>{String(value)}</strong>
+        <div>{row.email}</div>
+      </div>
+    ),
+    // The header
+    headerTooltip: ({ headerName }) => `Click ${headerName} to sort`,
+  },
+  {
+    field: "status",
+    tooltip: ({ value }) => (value === "Absent" ? <b style={{ color: "#fca5a5" }}>Absent: ask the class teacher</b> : null),
+  },
+  {
+    headerName: "Marks",
+    // The master header
+    tooltip: ({ fields, collapsed }) => <span>{fields.length} columns. {collapsed ? "Click to open" : "Click to close"}</span>,
+    children: [...],
+  },
+];
+
+<DataGrid
+  columns={columns}
+  rows={rows}
+  tooltipAnimation="pop"     // how it appears
+  tooltipDelay={300}          // ms the pointer rests before it shows (default 400)
+  tooltipPlacement="auto"    // "auto" (default), "top" or "bottom"
+/>
+```
+
+| Where | Option | Receives |
+| --- | --- | --- |
+| Cells of a column | `tooltip` | `{ value, formattedValue, row, rowIndex, field, column }` |
+| A column header | `headerTooltip` | `{ column, field, headerName }` |
+| A master header | `tooltip` (in the group) | `{ groupId, headerName, fields, collapsed }` |
+
+**Animations.** `tooltipAnimation` accepts the row animation names (`fade`, `slide-up`, `slide-down`, `slide-left`, `slide-right`, `zoom`, `flip-x`, `flip-y`, `rotate`, `skew`, `blur`, `bounce`) and two made for tooltips: `"pop"` (springs in) and `"grow"` (opens downward). `"none"` turns the animation off. Tooltips fade out when you leave. They respect `prefers-reduced-motion`.
+
+How it behaves: the tooltip opens under the cell (or above it when there is no room) and stays inside the window; it moves smoothly from one cell to the next; it closes when you scroll, click, type, drag, or leave the grid; it never covers the pointer (`pointer-events: none`) and is not shown for a cell that is being edited. The function runs only when a tooltip is about to show, so it can be as detailed as you like.
+
+Style it with CSS: `.rg-grid-tip { ... }` or the variables `--rg-tooltip-bg`, `--rg-tooltip-text`, `--rg-tooltip-radius`. It carries the grid's theme (`data-rg-theme`) so themes apply.
+
+### 6.69 The header and master-header menus
+
+Switch on `contextMenu`. Right click a **column header** or a **master header**:
+
+| Item | Column header | Master header | Needs |
+| --- | --- | --- | --- |
+| Copy | the column's values | all columns under it | `clipboard` |
+| Cut | copy, then clear | copy, then clear | `clipboard` and editable cells |
+| Paste | from the top of the column | from the top row and first column | `clipboard` and editable cells |
+| Clear content | empties the cells | empties all of them | editable cells |
+| Hide column(s) | hides it | hides all under it | |
+| Show "Name" ... / Show all hidden columns | brings hidden columns back | same | at least one hidden column |
+| Delete column(s) | removes it from the grid | removes all under it | |
+| Sort ascending / descending / clear | yes | | sortable column |
+| Fit column to content | yes | fits all under it | |
+| Collapse / Expand group | | yes | a collapsible group |
+| Reset layout | yes | yes | `stateKey` or `reorderableColumns` |
+
+- **Copy, cut, paste and clear** work on the rows shown (the page you are on, every row when there is no paging), treating the columns like a selected block. So paste follows every rule of [6.50](#650-copy-cut-and-paste): `validate`, `type`, `editable`, one undo step, and one pasted value fills the whole column. Clear and cut are undone with Ctrl+Z (the focus returns to the grid when the menu closes).
+- **Show hidden columns.** A hidden column has no header to right click, so every header menu lists the hidden columns (up to 8, then "Show all hidden columns").
+- **Delete column** takes the column out of the grid, **not** out of your data: the rows are untouched, sort and filter on it are dropped and `onColumnsDelete(fields)` is called. Remove it from your `columns` if it should stay gone; `resetState()` brings deleted columns back. From code: `api.current?.deleteColumns(["maths"])`, `hideColumns([...])`, `showColumns([...])`.
+- **Your own items.** `contextMenuItems(ctx, defaults)` ([6.55](#655-right-click-menu)) also gets the header menus. `ctx.area` is `"cell"`, `"header"` or `"group"`; for a master header `ctx.groupId` and `ctx.fields` say which one:
+
+```tsx
+contextMenuItems={(ctx, items) => {
+  if (ctx.area === "group") return [...items, { id: "totals", label: `Totals of ${ctx.groupId}`, onClick: () => showTotals(ctx.fields!) }];
+  if (ctx.area === "header") return items.filter((i) => i.id !== "delete-column");   // users cannot delete columns
+  return items;
+}}
+```
+
+Header menu ids: `copy`, `cut`, `paste`, `clear-content`, `hide-column`, `unhide:<field>`, `unhide-all`, `delete-column`, `sort-asc`, `sort-desc`, `sort-clear`, `auto-size`, `auto-size-all`, `toggle-collapse`, `expand:<groupId>`, `reset-state`.
+
+### 6.70 The fill handle position
+
+The fill handle ([6.60](#660-fill-down-and-the-fill-handle)) is a 9px square centred **exactly on the bottom right corner** of the selected cell or block, half inside and half outside. It is drawn by the grid on top of the cells (so a cell's clipping, ellipsis or pinned column never cuts it off) and follows the corner when the grid scrolls, columns resize or the selection changes. Change its colour with `--rg-fill-handle`.
+
+### 6.71 Header actions on more than one page (`headerActionScope`) and filling a block
+
+**`headerActionScope`** chooses which rows Copy, Cut, Paste and Clear content in the header and master-header menu ([6.69](#669-the-header-and-master-header-menus)) work on. Without it they work on the rows shown (the current page), exactly as before.
+
+| Value | Rows used |
+| --- | --- |
+| `"page"` (default, same as leaving it out) | The rows shown: the current page, or every row with no pagination |
+| `"filtered"` | Every row matching the search and filters, on all pages |
+| `"all"` | Every row in your data, ignoring the search and filters |
+
+```tsx
+<DataGrid columns={columns} rows={rows} pagination pageSize={10} contextMenu clipboard undoRedo
+  headerActionScope="filtered"   // "Clear content" on the Maths header empties Maths in every matching row
+/>
+```
+
+- Paste from a header goes down from the first row of that scope; one pasted value fills all of those rows.
+- Rows on other pages are changed too, so `onRowsChange`, `onCellEdit` (`source: "paste"` or `"clear"`) and undo (one step) cover them.
+- With `serverSide` only the rows loaded are known, so `"filtered"` and `"all"` mean those rows.
+- It does not change Ctrl+C / X / V on a selected block, which always works on the cells you selected.
+- Use `"all"` carefully: a user can empty a whole column with two clicks. Ctrl+Z undoes it when `undoRedo` is on.
+
+**Filling a block across rows and columns.** With `cellSelection` and `fill`, select any block (several rows and columns), then drag the fill handle at its bottom right corner down. The whole block repeats down, column by column, like copying it and pasting it again and again. Ctrl+D fills the first row of the block down through it.
+
+```tsx
+<DataGrid columns={columns} rows={rows} onRowsChange={setRows} getRowId={(r) => r.id} cellSelection fill undoRedo
+  onFill={(e) => console.log(`${e.filled} cells filled in ${e.fields.join(", ")}`)} />
+```
+
+Example: select Maths and English for rows 1 and 2 (`10 5` and `20 10`), drag the handle to row 4. Rows 3 and 4 become `10 5` and `20 10`. It is one undo step, locked or invalid cells are skipped, and the handle only drags downward.
+
+### 6.72 Several PDF layouts (`pdf` as an array) and the checkbox character
+
+**`pdf` is an object or an array of objects.** One object is one PDF layout (everything before this section). An array gives several layouts, and each gets its own button in the Export menu:
+
+```tsx
+const libraries = async () => ({
+  jsPDF: (await import("jspdf")).jsPDF,
+  autoTable: (await import("jspdf-autotable")).default,
+  html2canvas: (await import("html2canvas")).default,
+});
+
+<DataGrid
+  rows={rows}
+  columns={columns}
+  exportable={{
+    filename: "marks",
+    formats: ["csv", "pdf"],
+    pdf: [
+      // 1. A plain table report  ->  marks.pdf
+      { label: "Report card sheet", libraries, title: "Marks sheet", footer: "Page {page} of {pages}", matchGridStyle: true },
+
+      // 2. One card per learner  ->  marks-2.pdf (or the filename you give)
+      { id: "cards", label: "Learner cards", libraries, filename: "learner-cards", body: { component: LearnerCard, columns: 2, rows: 4 } },
+
+      // 3. A landscape summary with coloured rows  ->  marks-3.pdf
+      { label: "Summary (landscape)", libraries, orientation: "landscape", rowStyle: (r) => (r.average < 50 ? { backgroundColor: "#fee2e2" } : undefined) },
+    ],
+  }}
+/>
+```
+
+The menu then lists "Report card sheet", "Learner cards" and "Summary (landscape)" under *Download as*, next to the CSV button. Each button uses its own layout and the rows chosen under *Rows to export*.
+
+Options that only exist inside an array item (they also work on a single object):
+
+| Option | Meaning |
+| --- | --- |
+| `label` | The button's name in the menu. Default "PDF", then "PDF 2", "PDF 3"... |
+| `id` | A name to pick the layout from code |
+| `filename` | The file name without `.pdf`. Default: the export's `filename`, with `-2`, `-3` added for the later layouts so downloads do not overwrite each other |
+
+Everything else (`title`, `header`, `footer`, `style`, `body`, `rowStyle`...) is as in [6.19](#619-export-and-the-api), [6.36](#636-pdf-row-and-cell-colors-from-your-data) and [6.37](#637-pdf-custom-body-header-footer-and-title). Share common settings with a constant: `const base = { libraries, matchGridStyle: true }` and `[{ ...base, label: "A" }, { ...base, label: "B", orientation: "landscape" }]`.
+
+**Download them one by one, or all at once.** With two or more layouts the Export menu lists:
+
+- one button per layout ("Report card sheet", "Learner cards"...): that PDF only;
+- **All 3 PDFs**: every layout, each as its own file, one after the other (the browser may ask once to allow several downloads);
+- **All 3 PDFs in one ZIP**: one `marks-pdfs.zip` holding every PDF, which avoids that prompt.
+
+The rows exported are the ones chosen under *Rows to export*, for every layout. File names never clash: if two layouts end up with the same name, `-2`, `-3`... is added.
+
+```tsx
+await api.current?.exportAllPdfs();                                  // separate files
+await api.current?.exportAllPdfs({ scope: "selected" }, "zip");      // one ZIP of PDFs made from the selected rows
+await api.current?.exportAllPdfs({ filename: "term-2" }, "zip");     // term-2-pdfs.zip (files inside: term-2.pdf, term-2-2.pdf...)
+```
+
+With a single layout (an object), `exportAllPdfs()` just downloads that PDF.
+
+**From code.** `pdfPreset` chooses the layout by position (0 is the first) or by `id`:
+
+```tsx
+await api.current?.exportPdf({ pdfPreset: "cards", scope: "selected" });     // by id
+await api.current?.exportPdf({ pdfPreset: 2 });                               // by position
+const blob = await api.current!.getPdf({ pdfPreset: 1 });                     // without downloading
+await api.current?.exportPdf({ pdf: { title: "Term 2" }, pdfPreset: 0 });     // an object is merged onto the chosen layout
+await api.current?.exportPdf({ pdf: [{ libraries, title: "One-off" }] });     // an array here replaces the layouts for this call
+```
+
+Without `pdfPreset` the first layout is used, so a single object behaves exactly as before. With one object (not an array) and `formats: ["pdf"]` you still get the plain "Export PDF" button.
+
+**Checkbox characters are centred.** A typed character in a checkbox (`indicator="★"` or `"✓"`) used to look a little high, low or to the side, because fonts draw a glyph off the middle of its line. The checkbox now measures where the glyph's ink really is and shifts it onto the exact centre of the box, for the `"button"` and `"tick"` variants. The built-in ticks, dashes and squares were already exact, and your own elements (`indicator={<MyIcon />}`) are left as you wrote them.
+
+### 6.73 Charts: in cells and in popup windows
+
+Two kinds of chart, both **off until you ask for them**.
+
+#### Charts in cells (`cellChart`)
+
+A column draws a small chart instead of text. Add `cellChart` to the column.
+
+```tsx
+const columns: ColumnDef<Learner>[] = [
+  { field: "name" },
+
+  // 1. The cell holds a list of numbers: [55, 62, 70, 68]  (or the text "55, 62, 70, 68")
+  { field: "terms", headerName: "Trend", width: 150, cellChart: { type: "line", showLast: true, showValue: true } },
+
+  // 2. One number from each of several fields of the row (a column with no data of its own: its field starts with #)
+  { field: "#bars", headerName: "Terms", width: 130, cellChart: { type: "bar", fields: ["term1", "term2", "term3"], min: 0, max: 100 } },
+
+  // 3. A progress bar for one number out of 100 (set `max` for another total)
+  { field: "attendance", headerName: "Attendance", width: 150, cellChart: { type: "progress", showValue: true } },
+
+  // 4. Your own numbers, from a function
+  { field: "name", headerName: "Change", cellChart: { type: "winloss", value: ({ row }) => [row.term2 - row.term1, row.term3 - row.term2] } },
+
+  // 5. Colours
+  { field: "terms", headerName: "Area", cellChart: { type: "area", color: "#0ea5e9" } },
+  { field: "terms", headerName: "Bars", cellChart: { type: "bar", color: "#16a34a", negativeColor: "#dc2626" } },
+];
+```
+
+| `cellChart` option | Meaning |
+| --- | --- |
+| `type` | `"line"` (default), `"area"`, `"bar"`, `"winloss"` (a square up or down per value), `"progress"`, `"pie"` |
+| `fields` | Take one number from each of these fields of the row |
+| `value` | `({ value, row, rowIndex }) => number[] \| number`: work the numbers out yourself |
+| `color`, `negativeColor` | Colours (CSS: `--rg-spark-color`, `--rg-spark-negative`) |
+| `min`, `max` | Scale limits (progress: 0 and 100) |
+| `showLast`, `showValue` | A dot on the last point, the last value as text |
+| `height`, `decimals` | Pixel height (default 22), digits in the hover text |
+
+The chart stretches to the cell's width and tells screen readers and the hover its values. Copy, export and search still use the cell's text. The same chart can be used outside the grid: `import { Sparkline } from "react-gridix"` and `<Sparkline values={[3, 5, 4, 9]} type="area" />`.
+
+#### The chart window (`chart`)
+
+```tsx
+<DataGrid
+  columns={columns}
+  rows={rows}
+  cellSelection contextMenu clipboard undoRedo      // select cells, right-click, undo
+  chart={{ toolbarButton: true }}                   // or just  chart
+  onChartChange={(charts) => localStorage.setItem("charts", JSON.stringify(charts))}
+/>
+```
+
+Open a chart by any of these:
+- Select cells (drag), right-click, **Chart selected cells…**. The number columns are the series; the first text column (or the grid's first text column, like a name) labels the rows.
+- Right-click a column header (**Chart column…**) or a master header (**Chart columns…**).
+- The **Chart** toolbar button (`toolbarButton: true`): the selected cells, else the number columns of the rows on screen.
+- From code: `api.current?.openChart()`.
+
+```tsx
+const api = useRef<DataGridApi<Learner> | null>(null);
+
+api.current?.openChart({ type: "line", fields: ["term1", "term2", "term3"], labelField: "name", rows: "all", title: "Marks by term" });
+api.current?.openChart({ type: "pie", fields: ["term3"], labelField: "name", rows: "selected" });
+api.current?.openChart({ type: "scatter", fields: ["maths", "english"] });       // first field is the X axis
+const charts = api.current!.getCharts();                                         // plain data: save it...
+api.current?.setCharts(charts);                                                  // ...and give it back later
+api.current?.closeChart(id);   api.current?.closeChart();                        // one, or all
+```
+
+`rows` is `"selected"`, `"page"`, `"filtered"` (every matching row, all pages), `"all"`, or a list of row ids. The default is the selected cells' rows, else the page.
+
+**Nine types:** column, bar (horizontal), line, area, stacked, pie, donut, scatter (first series is X) and radar. Switch with the buttons at the top. Scatter needs two number columns and radar at least 3 rows; those buttons are disabled otherwise.
+
+**In the window**
+
+| You want to | Do this |
+| --- | --- |
+| Move it | Drag the title bar |
+| Resize it | Drag any edge or corner |
+| Maximise it | Press ▢, or double-click the title bar. The chart fills the browser window and redraws to fit; ❐, the same double-click or Esc restores it. A docked chart can be maximised too |
+| Dock it under the grid | Press ⬓ (⧉ floats it again) |
+| Edit the title or an axis title | Click it and type. Enter saves, Esc cancels |
+| Rename a series or a label | Double-click its legend entry or its label on the axis |
+| Hide or show a series | Click its legend entry |
+| Move the legend | Drag it to another side (or Options > Legend) |
+| Select something | Click a bar, point, slice, legend entry, chip or label |
+| Recolour a series | Select it, then Colour |
+| Delete a series or a row from the chart | Select it and press Delete (or the buttons that appear). Your data is **not** changed. "Restore removed" brings back hidden series and removed rows |
+| Add a column | Drag its header onto the chart (left third: use as labels, the rest: add as a series), or "+ Add column" |
+| Remove a column | The × on its chip |
+| Undo and redo | Ctrl+Z, Ctrl+Shift+Z, or the arrows. Covers every edit made on the chart |
+| Axis, values, colours | Options: grid lines, values on the chart, legend position, colour set, min, max, decimals |
+| Take it away | **Copy** (a picture to paste into Word, Docs, email...), **PNG**, **SVG** |
+
+The chart follows the grid: edit a cell, filter or sort and the open chart changes. Several charts can be open at once; the one you click comes to the front. Close with ✕ or Esc.
+
+**Options** (`chart={{ ... }}`)
+
+| Option | Meaning |
+| --- | --- |
+| `types` | The type buttons to offer, for example `["column", "line", "pie"]`. Default: all nine |
+| `defaultType` | The type a new chart starts as. Default `"column"` |
+| `download` | Any of `"copy"`, `"png"`, `"svg"`. Default: all |
+| `palette` | `"default"`, `"pastel"`, `"vivid"`, `"mono"` |
+| `legend` | Where the legend starts: `"top"`, `"bottom"` (default), `"left"`, `"right"`, `"none"` |
+| `docked` | Open new charts docked under the grid |
+| `width`, `height` | Size of a new floating chart (560 x 400) |
+| `toolbarButton` | A **Chart** button in the toolbar |
+| `menu` | Set `false` to leave "Chart…" out of the right-click menus |
+| `filename` | File name of images (default `"chart"`) |
+
+```tsx
+chart={{ types: ["column", "line", "pie"], defaultType: "line", palette: "pastel", legend: "right", docked: true, toolbarButton: true }}
+```
+
+**Remembering charts.** Add `"charts"` to `stateParts` with a `stateKey` and the open charts (type, series, titles, colours, position) are restored on the next visit: `stateParts={["columnOrder", "sort", "charts"]}`. Or save them yourself with `onChartChange` and `api.setCharts`.
+
+**Good to know**
+- Titles and labels typed on a chart belong to the chart only. They do not change the grid's data or headers.
+- **Copy** puts a PNG on the clipboard. Browsers allow that only on https pages (or localhost). PNG and SVG downloads work everywhere.
+- Colours and the font come from the grid's theme, so dark themes work, and the saved picture keeps them.
+- Charts are drawn with the library's own SVG code: no chart library is needed. Animation respects `prefers-reduced-motion`.
+- Dropping a column that is not numeric as a series is refused (it can still be the labels).
+- A chart holds up to 2000 rows.
+
+Demo: **Charts** (`#charts`).
+
+### 6.74 Animated opening and closing of groups
+
+**Master headers (columns).** Collapsing or expanding a master header ([6.67](#667-collapsing-a-group-hidewhencollapsed-and-the-chevron)) now animates: the columns narrow to nothing while they fade, and the columns next to them follow, then the reverse when the group opens. It takes 0.3 seconds. No option is needed.
+
+**Hide and show columns.** The same slide happens when a column is hidden or shown: from the header right-click menu (Hide column, Show "Name", Show all hidden columns), from the Columns menu, and with `api.current?.hideColumns([...])` / `showColumns([...])`. Delete column slides shut the same way (see below); only `resetState()` is immediate.
+
+**Grouped rows (`groupBy`).** Opening a group plays the row **enter** animation on its rows, one after another; closing a group keeps its rows on screen while they play the **exit** animation, then removes them. It uses the same settings as every other row animation, so you can change it:
+
+```tsx
+<DataGrid
+  rows={rows}
+  columns={columns}
+  groupBy="class"
+  rowAnimation={{ enter: "slide-down", exit: "fade" }}    // how group rows open and close
+  rowAnimationDuration={300}
+  rowAnimationStagger={20}
+/>
+
+<DataGrid groupBy="class" animateRows={false} ... />      // no animation (also for the rows of everything else)
+<DataGrid groupBy="class" rowAnimation="none" ... />       // none, when only the group rows should not move
+```
+
+Opening and closing all groups at once (`api.current?.expandAllGroups()` and `collapseAllGroups()`) animates every group. With "reduce motion" switched on in the operating system, or with `virtualize`, groups open and close at once without animation.
+
+**Delete column.** "Delete column" (header right-click menu, or `api.current?.deleteColumns(["maths"])`) slides the column shut in 0.3 seconds while it fades, then removes it. The neighbouring columns follow. A column that is already hidden is removed at once.
+
+```tsx
+// Right-click a header → "Delete column" (needs contextMenu)
+<DataGrid contextMenu rows={rows} columns={columns} onColumnsDelete={(fields) => console.log(fields)} />
+
+// From code: two columns slide shut together
+api.current?.deleteColumns(["maths", "english"]);
+```
+
+**Delete rows.** A deleted row (`deleteRows`, the Delete row menu item, or undoing an add) fades out as before and now also **closes its gap**: the cells shrink to nothing while the row fades, so the rows below glide up instead of jumping. Undoing the delete brings the row back with the enter animation.
+
+```tsx
+<DataGrid contextMenu onRowsChange={setRows} rows={rows} columns={columns} />   // right-click a row → Delete row
+
+api.current?.deleteRows([3, 4]);       // both rows fade and close together, one after the other
+
+<DataGrid animateRows={false} ... />   // rows (and group rows) disappear at once
+<DataGrid rowAnimation="none" ... />   // the same for rows only
+```
+
+The gap closing applies to the built-in exit animation. If you give your own `rowExitAnimationClassName`, your class is used alone. With "reduce motion" on, or with `virtualize`, rows and columns are removed at once.
 
 ## 7. Demos
 
@@ -2941,7 +4514,12 @@ The repository contains a playground with one page per feature:
 | Demo (`#id`) | Shows |
 | --- | --- |
 | Basic (`#basic`) | Opt-in sorting, global search, per-column filter dots with popups, pagination, controlled `SortModel[]` |
-| Editing (`#editing`) | Enter-moves-down editing, Tab, validation, locked cells, `onCellEdit` |
+| Editing (`#editing`) | Enter-moves-down editing, Tab, validation with popup messages (`validate` returning text, `validationMessage`, an amber popup through `validationStyle`), locked cells, one-click selection, `onCellEdit`, `onValidationError` |
+| Groups & drag (`#groups`) | Column groups with master headers, `flex` widths, dragging columns / groups / rows with a live gap and a faint copy, columns in and out of groups, the drag events and a reset button |
+| Charts (`#charts`) | Charts inside cells (line, bars, progress) and the chart window opened from selected cells, with the toolbar button, docking and `openChart` from code |
+| Headers & tooltips (`#headers`) | Field names as headers, `defaultColumn`, groups inside groups with `defaults`, collapsing with the chevron, one `customFilter` on three columns, tooltips with a choice of animation, and the header and master-header menus |
+| Spreadsheet tools (`#sheet`) | Fill down and the fill handle and a footer row (both switchable), block selection, copy and paste with Excel (with `validate` refusing 150), undo and redo, `cellRules` colours, openable rows, `groupBy`, add and delete rows, the right-click menu with an extra item, fit to content, `stateKey`, and a CSV with the group header |
+| Marks sheet (`#marks`) | A school marks sheet with nested `marks.paper_1` fields: popup validation (0 to 80, 0 to 20), one-click cell selection, columns that collapse to width 0 with a `||` marker, and the `[{ marks_id, mark }]` list of changes |
 | Custom components (`#custom`) | `cellRenderer`, `cellEditor`, `headerRenderer`, a custom funnel `filterIndicator`, a per-column indicator style, a `filterRenderer` in the popup |
 | Checkboxes (`#checkboxes`) | Boolean columns with the three variants, an empty-label header, a custom `★` character, select-all headers, locking, styling from outside, and a standalone `Checkbox` |
 | Styling (`#styling`) | Tailwind classes and inline styles, column `className` / `style`, and `stripeColors` |
@@ -2949,7 +4527,7 @@ The repository contains a playground with one page per feature:
 | Nested fields (`#nested`) | `contact.phone` style dot paths: editing, search, filter, sort, and proof the original data is not mutated |
 | Row selection (`#selection`) | Multiple and single modes, controlled ids, `isRowSelectable`, Shift+click ranges, select-all across pages, `apiRef.selectAll()`, a Delete button |
 | Server-side (`#server`) | A fake 237-row database with 700 ms latency: server sorting, multi-sort, search debounce, filters, paging, the loading skeleton (default and custom row), and a switch that makes the request fail so you can see the error and Retry |
-| Columns (`#columns`) | Resizing, pinned columns on both sides, the Columns menu, arrow-key navigation, CSV export with `exportValue`, multi-column sort |
+| Columns (`#columns`) | Moving columns by dragging headers (one column locked, order shown and resettable), resizing, dragging a column to width 0 (and `minWidth` / `collapsible: false` to stop that), pinned columns on both sides, the Columns menu, arrow-key navigation, CSV export with `exportValue`, multi-column sort |
 | Large data (`#large`) | 20,000 virtualized rows with search, sorting and a theme |
 | Dates and filters (`#dates`) | `type: "date"` with the calendar editor and range-calendar filter, `dateMin` / `dateMax`, a `Date`-object column, from/to, number range, select and exact filters |
 | Themes (`#themes`) | A switcher for none and all 8 themes |
@@ -2968,7 +4546,7 @@ The Styling demo loads Tailwind from its CDN, so it needs an internet connection
 
 ---
 
-## 8. Development, building and publishing
+## 8. Development and building
 
 ### Project layout
 
@@ -2990,7 +4568,7 @@ src/
     utils.ts                Small helpers
     datagrid.css            Layout and component styles (zero specificity)
     themes.css              The 8 themes
-demo/                       Playground (not published)
+demo/                       Playground (not part of the package)
   examples/                 One file per demo page
 vite.config.ts              Library build
 vite.demo.config.ts         Playground dev server
@@ -3012,16 +4590,6 @@ npm pack                                  # creates react-gridix-0.1.0.tgz
 # in another project:
 npm install /path/to/react-gridix-0.1.0.tgz
 ```
-
-### Publishing to npm
-
-1. Create an npm account, enable two-factor authentication, and run `npm login`.
-2. Check the name is free with `npm view react-gridix`. If taken, rename the package, for example `@yourname/react-gridix` (scoped packages need `npm publish --access public`).
-3. In `package.json` fill in `author`, `repository`, `homepage` and `bugs`, and put your name in the `LICENSE` file (it says `YOUR NAME`).
-4. Run `npm run typecheck` and `npm run build`. `prepublishOnly` runs both automatically on `npm publish`. Confirm `dist/` contains `react-gridix.js`, `react-gridix.cjs`, `index.d.ts` and `style.css`.
-5. Run `npm publish --dry-run` and check that only `dist/`, `package.json`, `README.md` and `LICENSE` are listed.
-6. Run `npm publish`.
-7. For later releases bump the version first (`npm version patch`, `minor` or `major`). npm will not accept the same version twice. This release changes defaults (see [section 10](#10-migrating-from-the-earlier-version)), so a `minor` bump while below 1.0 (or `major` after) is appropriate.
 
 ---
 
@@ -3075,6 +4643,10 @@ npm install /path/to/react-gridix-0.1.0.tgz
 ---
 
 ## 10. Migrating from the earlier version
+
+### `valueFormatter` takes one object
+
+`valueFormatter(value, row)` is now `valueFormatter({ value, row, rowIndex, field, column })`, the same props as `cellRenderer` ([6.62](#662-valueformatter-gets-the-same-props-as-cellrenderer)). Change `valueFormatter: (v) => ...` to `valueFormatter: ({ value: v }) => ...`, and `(v, row) => ...` to `({ value: v, row }) => ...`.
 
 ### Renamed: react-gridix
 

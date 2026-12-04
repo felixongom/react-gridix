@@ -1,4 +1,6 @@
-import type { ComponentType, CSSProperties, MutableRefObject, ReactNode } from "react";
+import type { CellChartType, ChartSpec, ChartType, LegendPosition } from "./charts/model";
+import type { ContextMenuItem } from "./ContextMenu";
+import type { ComponentClass, ComponentType, CSSProperties, MutableRefObject, ReactNode } from "react";
 import type { CheckboxSlot, CheckboxVariant } from "../Checkbox/Checkbox";
 import type { FieldPath } from "./paths";
 
@@ -109,6 +111,27 @@ export interface CellEditableParams<T = Record<string, any>> {
   column: ColumnDef<T>;
 }
 
+/** What a column's `valueFormatter` receives: the same as `cellRenderer`, without `formattedValue` (it makes that) and `updateValue`. */
+export type ValueFormatterParams<T = Record<string, any>> = Omit<CellEditableParams<T>, "formattedValue" | "value"> & {
+  /** The raw value of the cell (typed `any` so `money.format(value)` works without a cast). */
+  value: any;
+};
+
+/** What a column's `validate` may return: see {@link ColumnDef.validate}. */
+export type ValidationResult = boolean | string | null | undefined | void;
+
+/** Passed to `onValidationError` when an edit is rejected. */
+export interface ValidationErrorEvent<T = Record<string, any>> {
+  rowId: string | number;
+  rowIndex: number;
+  field: string;
+  /** The value that was rejected. */
+  value: unknown;
+  /** The text shown in the popup. */
+  message: string;
+  row: T;
+}
+
 export interface CellParams<T = Record<string, any>> extends CellEditableParams<T> {
   /** Whether this cell may be changed (the column's `editable` setting, or the grid's). */
   editable: boolean;
@@ -154,6 +177,52 @@ export interface FilterRendererProps<T = Record<string, any>> {
   column: ColumnDef<T>;
   value: string;
   onChange: (value: string) => void;
+}
+
+/** Props of the component of a {@link CustomFilter}. */
+export interface CustomFilterProps<T = Record<string, any>, V = any> {
+  /** The column this filter is on (the same component can be used on several columns: read `column.field` / `column.headerName`). */
+  column: ColumnDef<T>;
+  /** What the filter holds now (`undefined` when it is not set). It can be anything: a string, a number, a list, an object. */
+  value: V | undefined;
+  /** Set the filter. Pass `undefined` (or something `isActive` rejects) to clear it. The grid filters at once. */
+  onChange: (value: V | undefined) => void;
+  /** Closes the popup (for an "Apply" button). */
+  close: () => void;
+  /** The raw value of this column in every row of the grid (before filtering), so you can build lists, minimums and maximums. */
+  values: unknown[];
+}
+
+/** What a custom filter passes to `matches` for one row. */
+export interface CustomFilterMatchParams<T = Record<string, any>, V = any> {
+  /** What the filter holds (never an inactive value). */
+  filterValue: V;
+  /** The raw value of the cell. */
+  value: unknown;
+  /** The cell's displayed text (after `valueFormatter`). */
+  formattedValue: string;
+  row: T;
+  column: ColumnDef<T>;
+}
+
+/**
+ * A reusable filter. Make it once, share it between columns:
+ * ```tsx
+ * const bandFilter: CustomFilter<Row, string[]> = {
+ *   component: ({ value = [], onChange }) => <BandPicker value={value} onChange={onChange} />,
+ *   matches: ({ filterValue, value }) => filterValue.includes(band(value as number)),
+ *   isActive: (v) => v.length > 0,
+ * };
+ * columns={[{ field: "maths", customFilter: bandFilter, filterable: true }, { field: "english", customFilter: bandFilter, filterable: true }]}
+ * ```
+ */
+export interface CustomFilter<T = Record<string, any>, V = any> {
+  /** Drawn inside the filter popup. */
+  component: ComponentType<CustomFilterProps<T, V>>;
+  /** True when the row passes the filter. Only called while the filter is active. */
+  matches: (params: CustomFilterMatchParams<T, V>) => boolean;
+  /** True when the value actually filters something. Default: not `undefined`, `null`, `""` or an empty array. */
+  isActive?: (value: V) => boolean;
 }
 
 /** Props received by a column's `filterIndicator` component. */
@@ -232,6 +301,159 @@ export type SortIndicatorSetting<T = Record<string, any>> = "default" | "arrow" 
 /** The field of a `type: "sequence"` column. It holds no data, so it can be any name that starts with `#`. */
 export type SequenceField = `#${string}`;
 
+/**
+ * A group of columns with one master header above them. Put it in the `columns` array next to normal columns.
+ * The children are ordinary column definitions (same options, same nested field names).
+ *
+ * ```ts
+ * columns={[
+ *   { field: "name", headerName: "Name" },
+ *   { headerName: "Marks", children: [ { field: "marks.paper_1", headerName: "Paper 1" }, { field: "marks.paper_2", headerName: "Paper 2" } ] },
+ * ]}
+ * ```
+ */
+export interface ColumnGroupDef<T = Record<string, any>> {
+  /** The text of the master header. */
+  headerName: string;
+  /** A name for the group in `onColumnGroupsChange` and `columnGroups`. Default: `headerName`. Must be unique in the whole `columns` tree. */
+  groupId?: string;
+  /**
+   * The columns of the group, written exactly like columns outside a group. A child can be another group (`{ headerName, children }`),
+   * so master headers can have master headers: any depth.
+   */
+  children: Array<ColumnDef<T> | ColumnGroupDef<T>>;
+  /** Set `false` to stop users from dragging the group (its children can still be moved if they allow it). Default true. */
+  reorderable?: boolean;
+  /** Extra class / style for the master header cell. */
+  className?: string;
+  style?: CSSProperties;
+  /** Alignment of the master header text. Default `"center"`. */
+  align?: "left" | "center" | "right";
+  /** Your own content for the master header (replaces `headerName`). */
+  headerRenderer?: (group: ColumnGroupHeaderParams) => ReactNode;
+  /** A tooltip for the master header: a function that returns JSX. */
+  tooltip?: (group: ColumnGroupHeaderParams) => ReactNode;
+  /**
+   * Show the collapse chevron and let a click on the name collapse / expand the group, even when no child has `hideWhenCollapsed`.
+   * (Collapsing hides the children that have `hideWhenCollapsed`; with none, nothing happens, so you normally just set that on the children.)
+   */
+  collapsible?: boolean;
+  /** Start collapsed (uncontrolled). The grid's `collapsedGroups` prop controls it from outside. */
+  defaultCollapsed?: boolean;
+  /**
+   * Settings for every column in the group (and in groups inside it): anything a column definition accepts, for example
+   * `defaults: { align: "center", resizable: false, filterable: true, width: 90 }`. A column's own setting wins over these.
+   */
+  defaults?: Partial<ColumnDef<T>>;
+  /** Shortcuts for the most used `defaults`. */
+  pinned?: "left" | "right";
+  resizable?: boolean;
+  filterable?: boolean;
+  sortable?: boolean;
+  editable?: ColumnDef<T>["editable"];
+  hidden?: boolean;
+}
+
+/** What a group's `headerRenderer` / `tooltip` receive. */
+export interface ColumnGroupHeaderParams {
+  groupId: string;
+  headerName: string;
+  /** Every column field in the group (also the ones that are hidden or collapsed now). */
+  fields: string[];
+  /** True while the group is collapsed. */
+  collapsed: boolean;
+}
+
+/** What a column's `headerTooltip` receives. */
+export interface HeaderTooltipParams<T = Record<string, any>> {
+  column: ColumnDef<T>;
+  field: string;
+  /** The header text (the `headerName`, or the one made from the field). */
+  headerName: string;
+}
+
+/** The animations a tooltip can enter with: the row animations, and two made for tooltips. */
+export type TooltipAnimation = RowAnimationName | "pop" | "grow";
+
+/** What `onColumnDragStart` / `onColumnDragEnd` tell you about the thing that is being dragged. */
+export interface ColumnDragEvent {
+  /** `"column"` when a single column is dragged, `"group"` when a master header (the whole group) is dragged. */
+  type: "column" | "group";
+  /** The column's field, or the group's id. */
+  id: string;
+  /** The fields that move: one for a column, every child for a group. */
+  fields: string[];
+  /** The group the column was in when the drag started (null: not in a group; always null for a group). */
+  fromGroup: string | null;
+}
+
+export interface ColumnDragEndEvent extends ColumnDragEvent {
+  /** True when the drag was cancelled (Esc) or nothing changed: the layout is as it was. */
+  cancelled: boolean;
+  /** The group the column was dropped in (null: outside any group). */
+  toGroup: string | null;
+  /** Every field in the final order. */
+  order: string[];
+  /** The group of every column in the final layout: `{ "marks.paper_1": "Marks", "name": null, ... }`. */
+  groups: Record<string, string | null>;
+}
+
+/** What the row drag events tell you. */
+export interface RowDragEvent<T = Record<string, any>> {
+  row: T;
+  rowId: string | number;
+  /** Position of the row in the grid's data (all rows, not just this page) when the drag started. */
+  index: number;
+}
+
+export interface RowMoveEvent<T = Record<string, any>> extends RowDragEvent<T> {
+  /** Position in the data before and after the move. */
+  fromIndex: number;
+  toIndex: number;
+  /** The row the dragged one now sits next to, and on which side (null when the grid has only the dragged row). */
+  targetId: string | number | null;
+  side: "before" | "after";
+  /** All rows in the new order. Put this in your state to keep the order. */
+  rows: T[];
+}
+
+export interface RowDragEndEvent<T = Record<string, any>> extends RowDragEvent<T> {
+  /** True when the drag was cancelled (Esc) or the row ended where it started. */
+  cancelled: boolean;
+}
+
+/**
+ * When a rule applies. A function gets the cell and returns true / false. An object lists tests on the cell's value
+ * and every test in it must hold: `{ lt: 50 }`, `{ between: [50, 80] }`, `{ empty: true }`, `{ in: ["A", "B"] }`, `{ contains: "fail" }`.
+ * Number tests never hold for an empty cell.
+ */
+export type CellRuleCondition<T = Record<string, any>> =
+  | ((params: CellParams<T>) => boolean)
+  | {
+      gt?: number | string;
+      gte?: number | string;
+      lt?: number | string;
+      lte?: number | string;
+      eq?: unknown;
+      ne?: unknown;
+      /** Inclusive range `[low, high]`. */
+      between?: [number | string, number | string];
+      /** True: only empty cells. False: only cells that have a value. */
+      empty?: boolean;
+      in?: unknown[];
+      /** Text tests (not case sensitive) on the text of the value. */
+      contains?: string;
+      startsWith?: string;
+      endsWith?: string;
+    };
+
+/** A conditional style: the class and / or style are added to every cell of the column where `when` holds. */
+export interface CellRule<T = Record<string, any>> {
+  when: CellRuleCondition<T>;
+  className?: string;
+  style?: CSSProperties;
+}
+
 export interface ColumnDef<T = Record<string, any>> {
   /**
    * Key of the row object this column reads and writes. Use dot notation for nested objects:
@@ -262,6 +484,13 @@ export interface ColumnDef<T = Record<string, any>> {
   /** Column width: a number (pixels) or any CSS length such as "20%" or "12rem". Columns without one share the remaining space. */
   width?: number | string;
   /**
+   * Share of the free space this column takes, like CSS `flex-grow`. `flex: 2` gets twice as much as `flex: 1`.
+   * The free space is the grid's width minus the columns that have a numeric `width`. A column with `flex` ignores `width`
+   * (use `minWidth` to stop it from getting too narrow, default 50). Once the user resizes any column the widths freeze
+   * at what they were. Columns with neither `width` nor `flex` are 150px wide as soon as one column in the grid has `flex`.
+   */
+  flex?: number;
+  /**
    * The placeholder drawn in this column's cells while the grid is loading. It replaces the default bar
    * and the grid's `skeletonRow` for this column. Columns without one keep the default bar.
    * (If any column has a `skeleton`, the grid's whole-row `skeletonRow` is not used.)
@@ -283,10 +512,55 @@ export interface ColumnDef<T = Record<string, any>> {
 
   /** Let the user drag the right edge of the header to change the column's width. Default false. */
   resizable?: boolean;
+  /**
+   * With `resizable`: the column can be dragged all the way to width 0. It then disappears and a thin double bar
+   * (||) stays in its place to show that something is hidden. Drag the bar to the right to bring it back, or double-click it.
+   * Default true. Set false to keep the column at least 60px wide (or `minWidth`). A `minWidth` above 0 also stops it closing.
+   */
+  collapsible?: boolean;
   /** Keep this column stuck to the left or right edge while the grid scrolls sideways. Pinned columns move to that edge. */
   pinned?: "left" | "right";
+  /**
+   * With `reorderableColumns` on the grid: set `false` to lock this column. It cannot be dragged, and other columns
+   * cannot be dropped next to it. Default true.
+   */
+  reorderable?: boolean;
+  /**
+   * Conditional styles for the cells of this column. Every rule whose `when` holds adds its `className` / `style`
+   * (later rules win on the same style). `{ when: { lt: 50 }, style: { color: "#b91c1c" } }` makes low marks red.
+   */
+  cellRules?: CellRule<T>[];
+  /**
+   * A summary of this column's values in the footer row (needs the `footerRow` prop on the grid).
+   * `"sum"`, `"avg"`, `"min"`, `"max"` work on the numbers in the column; `"count"` counts the cells that have a value.
+   * Or a function that returns what to show: `footer: ({ values }) => values.filter((v) => (v as number) < 50).length + " failed"`.
+   */
+  footer?: FooterAggregate | ((ctx: FooterContext<T>) => ReactNode);
+  /** Formats the number of a `footer` aggregate. Default: up to 2 decimals with thousands separators. */
+  footerFormatter?: (value: number) => string;
   /** Start with this column hidden. Needs `columnMenu` on the grid if users should be able to show it again. */
   hidden?: boolean;
+  /**
+   * The column disappears while its master header (group) is collapsed, and comes back when it is expanded. A group that has at least one
+   * such column shows an animated chevron by its name, and clicking the name collapses / expands it. Default false.
+   */
+  hideWhenCollapsed?: boolean;
+  /**
+   * Draw a small chart in the cell instead of the text: a line, area, bars, win/loss squares, a progress bar or a pie.
+   * The values come from the cell (an array like `[55, 62, 70]`, text like `"55, 62, 70"`, or one number), from several
+   * fields of the row (`fields: ["term1", "term2", "term3"]`), or from your own function. Copy and export still use the text.
+   *
+   *     { field: "terms", cellChart: { type: "line", showLast: true } }
+   *     { headerName: "Trend", field: "term1", cellChart: { type: "bar", fields: ["term1", "term2", "term3"] } }
+   */
+  cellChart?: CellChartOptions<T>;
+  /**
+   * A tooltip for the cells of this column: a function that returns what to show (any JSX). Return `null` for no tooltip on that cell.
+   * `tooltip: ({ row }) => <b>{row.name}</b>`. Animation and delay: the grid's `tooltipAnimation` and `tooltipDelay`.
+   */
+  tooltip?: (params: CellEditableParams<T>) => ReactNode;
+  /** A tooltip for this column's header. `headerTooltip: ({ column }) => "Marks out of 100"`. */
+  headerTooltip?: (params: HeaderTooltipParams<T>) => ReactNode;
   /** Set to false to keep this column out of the column menu (it can then never be hidden by the user). */
   hideable?: boolean;
 
@@ -327,18 +601,39 @@ export interface ColumnDef<T = Record<string, any>> {
   filterPopupStyle?: CSSProperties;
   /** A React component that replaces the filter controls inside the popup (text matching only). */
   filterRenderer?: ComponentType<FilterRendererProps<T>>;
+  /**
+   * A filter of your own: a component for the popup AND the rule that decides which rows pass. Define it once and give the same
+   * object to as many columns as you like: `customFilter: scoreBandFilter`. See {@link CustomFilter}.
+   */
+  customFilter?: CustomFilter<T, any>;
 
   /**
    * `true` / `false`, or a function that decides per cell. Overrides the grid-level `editable`.
    * Example: `editable: ({ row }) => row.status !== "locked"`.
    */
   editable?: boolean | ((params: CellEditableParams<T>) => boolean);
-  /** Text used for display, global search and filtering. */
-  valueFormatter?: (value: any, row: T) => string;
+  /**
+   * Text used for display, global search, filtering and exports. It receives the same object as `cellRenderer`
+   * (`{ value, row, rowIndex, field, column }`), except `formattedValue` and `updateValue`, which this function produces / does not need.
+   * `valueFormatter: ({ value, row }) => `${row.currency} ${Number(value).toFixed(2)}``
+   */
+  valueFormatter?: (params: ValueFormatterParams<T>) => string;
   /** Turns the typed text into the stored value. */
   valueParser?: (text: string, row: T) => unknown;
-  /** Return false to reject an edit. The editor stays open and is marked invalid. */
-  validate?: (value: unknown, row: T) => boolean;
+  /**
+   * Checks a new value before it is saved. Return:
+   * - `true` (or nothing, `null`, `undefined`, `""`): the value is fine and gets saved;
+   * - `false`: reject it. A popup with `validationMessage` ("Invalid value" if not set) appears above the cell;
+   * - a non-empty string: reject it and show that text in the popup, for example `"Age must be 18 or more"`.
+   * The editor stays open and is marked invalid until the user changes the text or presses Esc.
+   */
+  validate?: (value: unknown, row: T) => ValidationResult;
+  /** Popup text used when `validate` returns plain `false`. Default "Invalid value". */
+  validationMessage?: string;
+  /** Extra class for this column's validation popup (it lives in `document.body`, so style it without a grid parent). */
+  validationClassName?: string;
+  /** Inline style for this column's validation popup, e.g. `{ background: "#92400e" }` for an amber warning look. */
+  validationStyle?: CSSProperties;
   /** Custom sort. Return a negative, zero or positive number. */
   comparator?: (a: any, b: any, rowA: T, rowB: T) => number;
 
@@ -387,7 +682,12 @@ export interface ColumnDef<T = Record<string, any>> {
 /* Events, selection, queries and the imperative API                          */
 /* -------------------------------------------------------------------------- */
 
+/** What caused a cell value to change. */
+export type CellEditSource = "edit" | "paste" | "clear" | "fill" | "undo" | "redo";
+
 export interface CellEditEvent<T> {
+  /** What caused the change: a normal edit, a paste, clearing cells with Delete / cut, or undo / redo. Default `"edit"`. */
+  source?: CellEditSource;
   rowId: string | number;
   rowIndex: number;
   /** The column's field, for example `"contact.phone"`. */
@@ -399,6 +699,148 @@ export interface CellEditEvent<T> {
 }
 
 /** The selected rows. `rows` only holds rows that are loaded in the grid right now (matters with `serverSide`). */
+/** The block of cells selected with `cellSelection`. */
+export interface CellRangeEvent<T> {
+  /** The rows and columns in the block, in the order they are shown. */
+  rowIds: (string | number)[];
+  fields: string[];
+  rows: T[];
+}
+
+export interface CopyCellsEvent<T> extends CellRangeEvent<T> {
+  /** The text that went to the clipboard (tab-separated, like a spreadsheet). */
+  text: string;
+  /** True for cut (the cells were cleared after copying). */
+  cut: boolean;
+}
+
+export interface PasteCellsEvent<T> {
+  /** How many cells were changed. */
+  pasted: number;
+  /** Cells that were refused: not editable cells are skipped silently, `validate` failures are listed here with their message. */
+  rejected: { rowId: string | number; field: string; value: string; message: string }[];
+  /** The rows and columns the pasted block covered. */
+  rowIds: (string | number)[];
+  fields: string[];
+  rows: T[];
+}
+
+/** What `renderDetail` is given for the row that was opened. */
+export interface RowDetailParams<T> {
+  row: T;
+  rowId: string | number;
+  rowIndex: number;
+}
+
+/** What `groupRenderer` is given for a group header. */
+export interface GroupHeaderParams<T> {
+  /** The column the rows are grouped by. */
+  field: string;
+  /** The value shared by the rows of the group (`""` for rows without a value). */
+  value: unknown;
+  /** The value as text, like the cells show it (`"(Blank)"` for no value). */
+  label: string;
+  /** How many rows the group has on this page. */
+  count: number;
+  expanded: boolean;
+  rows: T[];
+}
+
+/**
+ * Everything about how the grid looks that the user can change. Plain data (it survives `JSON.stringify`),
+ * so it can go to localStorage, a cookie or your server and come back later through `setState`.
+ */
+export interface GridState {
+  /** Fields in the order shown (null: the order of the `columns` definition). */
+  columnOrder: string[] | null;
+  /** The group of every column (null: the groups of the `columns` definition). */
+  columnGroups: Record<string, string | null> | null;
+  /** Widths in pixels of the columns the user resized. */
+  columnWidths: Record<string, number>;
+  /** Fields of the columns taken out with the Columns menu. */
+  hiddenColumns: string[];
+  /** Fields of the columns removed with "Delete column" in the header menu. */
+  deletedColumns: string[];
+  /** Ids of the master headers that are collapsed. */
+  collapsedGroups: string[];
+  sort: SortModel[];
+  filters: Record<string, FilterValue>;
+  search: string;
+  pageSize: number;
+  page: number;
+  /** With `groupBy`: which groups were opened (true) or closed (false) by the user. */
+  groupsOpen: Record<string, boolean>;
+  /** The open charts (only saved when "charts" is in `stateParts`). */
+  charts?: ChartSpec[];
+}
+
+/** Where the right click happened, given to `contextMenuItems`. */
+export interface ContextMenuContext<T> {
+  /** `"cell"` for a data cell, `"header"` for a column header, `"group"` for a master header. */
+  area: "cell" | "header" | "group";
+  /** The column (its definition) that was clicked. For a master header: its first column. */
+  column: ColumnDef<T>;
+  field: string;
+  /** For a master header: its id, and the fields of the columns it covers now. */
+  groupId?: string;
+  fields?: string[];
+  /** For a cell: the row and its id. */
+  row?: T;
+  rowId?: string | number;
+  /** For a cell: the rows the menu acts on: the clicked row, or all selected rows when the clicked row is one of them. */
+  targetRowIds?: (string | number)[];
+}
+
+/** The summaries a column can show in the footer row. */
+export type FooterAggregate = "sum" | "avg" | "min" | "max" | "count";
+
+/** What a `footer` function is given. */
+export interface FooterContext<T> {
+  /** The column's value in every row of the scope (see `footerRow.scope`), unformatted. */
+  values: unknown[];
+  /** Those rows. */
+  rows: T[];
+  column: ColumnDef<T>;
+}
+
+/** Settings for the footer row (`footerRow={{ ... }}`). */
+export interface FooterRowOptions {
+  /** Text in the first column that has no `footer` of its own, for example "Total" or "Class average". */
+  label?: ReactNode;
+  /**
+   * Which rows are summarised. `"filtered"` (default): every row that matches the search and filters, on all pages.
+   * `"page"`: the rows on the page shown. `"selected"`: the selected rows (all rows when none is selected).
+   */
+  scope?: "filtered" | "page" | "selected";
+}
+
+/** Cells were filled from other cells (the fill handle, or Ctrl+D). */
+export interface FillEvent<T> {
+  /** `"drag"`: the fill handle was dragged. `"shortcut"`: Ctrl+D. */
+  source: "drag" | "shortcut";
+  /** The rows and columns that were filled (the targets, not the cells copied from). */
+  rowIds: (string | number)[];
+  fields: string[];
+  rows: T[];
+  /** How many cells changed (cells that are not editable, or refused by `validate`, are not counted). */
+  filled: number;
+}
+
+export interface RowAddEvent<T> {
+  row: T;
+  rowId: string | number;
+  /** Position of the new row in the grid's data. */
+  index: number;
+  /** `"add"` from `addRow` or the context menu, `"undo"` / `"redo"` when undo or redo put a row back. */
+  source: "add" | "undo" | "redo";
+}
+
+export interface RowsDeleteEvent<T> {
+  rows: T[];
+  rowIds: (string | number)[];
+  source: "delete" | "undo" | "redo";
+}
+
 export interface RowSelection<T> {
   ids: (string | number)[];
   rows: T[];
@@ -414,6 +856,24 @@ export interface GridQuery {
   /** Active filters by field. A filter that is empty is left out. Values depend on each column's `filterType`. */
   filters: Record<string, FilterValue>;
   /** The global search text (trimmed). */
+  search: string;
+  /** Zero-based page index. */
+  page: number;
+  pageSize: number;
+}
+
+/** What `onViewChange` receives: the rows the grid is showing and the settings that produced them. */
+export interface GridView<T = Record<string, any>> {
+  /** The rows on screen now (the current page when paginating), after search, filters and sort. */
+  rows: T[];
+  /** Every row that matches the search and filters, in the current sort order, across all pages. */
+  filteredRows: T[];
+  /** Number of rows in `filteredRows`. */
+  totalRows: number;
+  sort: SortModel[];
+  /** Active filters by field (empty filters are left out). */
+  filters: Record<string, FilterValue>;
+  /** The search text. */
   search: string;
   /** Zero-based page index. */
   page: number;
@@ -525,14 +985,18 @@ export interface PdfPageContext {
   pages: number;
   /** Today's date as text. */
   date: string;
-  /** The rows being exported (the data objects). */
+  /** The rows being exported (the data objects). In a chart's PDF this is an empty list. */
   rows: any[];
+  /** Only in a chart's PDF: the chart's title as typed on the chart. */
+  chartTitle?: string;
 }
 
 /** What a `title` function is told. */
 export interface PdfTitleContext {
   date: string;
   rows: any[];
+  /** Only in a chart's PDF: the chart's title as typed on the chart. */
+  chartTitle?: string;
 }
 
 /** Props of a `body.component`: one is drawn for each exported row. */
@@ -566,6 +1030,12 @@ export interface PdfBodyOptions {
 
 /** Options of a PDF export (the `pdf` field of {@link ExportOptions}). */
 export interface PdfExportOptions {
+  /** With a `pdf` array: the name of this layout in the Export menu (default "PDF", or "PDF 2", "PDF 3"...). */
+  label?: string;
+  /** With a `pdf` array: a name to pick this layout from code, `exportPdf({ pdfPreset: "cards" })`. */
+  id?: string;
+  /** With a `pdf` array: the file name of this layout without `.pdf` (default: the export's `filename`, with `-2`, `-3`... for the later ones). */
+  filename?: string;
   /**
    * Where the PDF libraries come from. Required for PDF export. Give the libraries, or a function that loads
    * them (best: it runs only when someone exports a PDF):
@@ -578,18 +1048,21 @@ export interface PdfExportOptions {
    */
   libraries?: PdfLibraries | (() => PdfLibraries | Promise<PdfLibraries>);
   /**
-   * A heading printed above the table on the first page: a string, or a React element (drawn to a picture
-   * like `header` and `footer`, so it needs `html2canvas` in `libraries`).
+   * A heading printed above the table on the first page: a string, a React element, a function that returns either,
+   * or a React component (it receives `{ date, rows }` as props). Elements and components are drawn to a picture
+   * like `header` and `footer`, so they need `html2canvas` in `libraries`.
    */
-  title?: ReactNode | ((ctx: PdfTitleContext) => ReactNode);
+  title?: ReactNode | ((ctx: PdfTitleContext) => ReactNode) | ComponentClass<PdfTitleContext>;
   /**
    * Printed at the top of every page. A string (tokens `{page}`, `{pages}` and `{date}` are replaced), or a
    * React element such as `<div style={{display:"flex"}}><img src={logo} height={32}/> Sales report</div>`.
    * An element is drawn to an image first (with html2canvas), so styled boxes, colours and images work.
+   * It can also be a function `({ page, pages, date, rows }) => string | element`, or a React component that receives the
+   * same four values as props (a component may use hooks, and may be a class, `memo` or `forwardRef`).
    */
-  header?: ReactNode | ((ctx: PdfPageContext) => ReactNode);
+  header?: ReactNode | ((ctx: PdfPageContext) => ReactNode) | ComponentClass<PdfPageContext>;
   /** Printed at the bottom of every page. Same rules as `header`. */
-  footer?: ReactNode | ((ctx: PdfPageContext) => ReactNode);
+  footer?: ReactNode | ((ctx: PdfPageContext) => ReactNode) | ComponentClass<PdfPageContext>;
   /**
    * What goes between the header and the footer. Leave it out for the usual table. Otherwise give:
    *  - a string: a template per row, `{field}` is replaced by that column's text (`"{name} - {email}"`), `{index}` by the row number
@@ -679,12 +1152,97 @@ export interface ExportOptions {
   formats?: ExportFormat[];
   /** Excel only: name of the worksheet. Default `"Sheet1"`. */
   sheetName?: string;
+  /**
+   * When the columns are in groups, CSV, Excel and PDF files get the group names as an extra header line above the column names
+   * (Excel merges the cells, PDF spans the columns). Default true. Set false for a plain one-line header, which is easier to import.
+   */
+  groupHeaders?: boolean;
   /** JSON only: use the column `"field"` (default) or its `"header"` text as the key of each value. */
   jsonKeys?: "field" | "header";
   /** JSON only: spaces of indentation. Default 2; use 0 for one compact line. */
   jsonIndent?: number;
-  /** PDF only: header, footer, paper and table settings. */
+  /**
+   * PDF only: header, footer, paper and table settings. An object, or an ARRAY of objects for several PDF layouts
+   * (a summary, a detailed list, name cards...). Each one gets its own entry in the Export menu, named by its `label`.
+   *
+   *     pdf: { libraries, title: "Marks" }
+   *     pdf: [{ label: "Summary", libraries, title: "Summary" }, { label: "Cards", libraries, body: { component: Card, columns: 2 } }]
+   */
+  pdf?: PdfExportOptions | PdfExportOptions[];
+  /**
+   * Which entry of the `pdf` array to use when you call `exportPdf()`, `getPdf()` or `exportAs("pdf")` from code:
+   * its position (0 is the first, the default) or its `id`. The toolbar menu sets this for you.
+   */
+  pdfPreset?: number | string;
+}
+
+/** The options of a chart drawn inside a cell (`column.cellChart`). */
+export interface CellChartOptions<T = any> {
+  /** `"line"` (default), `"area"`, `"bar"`, `"winloss"` (a square up or down for each value), `"progress"` (a bar for one number, out of `max`, default 100) or `"pie"`. */
+  type?: CellChartType;
+  /** Take one number from each of these fields of the row (instead of the cell's own value). */
+  fields?: string[];
+  /** Work out the numbers yourself. Return a list, or one number. */
+  value?: (params: { value: unknown; row: T; rowIndex: number }) => number[] | number | null | undefined;
+  /** Line, area and bar colour. Default: `--rg-spark-color`, else the grid's primary colour. */
+  color?: string;
+  /** Colour of values below zero (bar, win/loss). */
+  negativeColor?: string;
+  /** Scale limits. Default: the smallest and largest value (progress: `min` 0, `max` 100). */
+  min?: number;
+  max?: number;
+  /** A dot on the last point of a line or area. */
+  showLast?: boolean;
+  /** The last value as text next to the chart (progress: the number). */
+  showValue?: boolean;
+  /** Height in pixels. Default 22. */
+  height?: number;
+  /** Decimal places in the hover text. */
+  decimals?: number;
+}
+
+/** Options of the chart popups (`chart` prop). Pass `true` for the defaults. */
+export interface ChartOptions {
+  /** The type buttons to offer. Default: all nine. */
+  types?: ChartType[];
+  /** The type a new chart starts as. Default `"column"`. */
+  defaultType?: ChartType;
+  /**
+   * The buttons in the chart window: `"copy"` (picture to the clipboard), `"png"`, `"svg"`, `"print"` (the browser's print dialog,
+   * the chart alone on the page) and `"pdf"` (a one-page PDF). Default `["copy", "png", "svg", "print"]`, plus `"pdf"` when the
+   * grid has PDF libraries (`exportable.pdf.libraries` or `chart.pdf.libraries`).
+   * @example download: ["copy", "png", "pdf", "print"]
+   */
+  download?: ("png" | "svg" | "copy" | "print" | "pdf")[];
+  /**
+   * The PDF layout of the chart's PDF button: `libraries` (needs only `jsPDF`), and optionally `pageSize`, `orientation` and
+   * `filename`. Default: the first layout of `exportable.pdf`, so a grid that already exports PDF needs nothing here.
+   * @example pdf: { libraries: async () => ({ jsPDF: (await import("jspdf")).jsPDF }), pageSize: "a4", orientation: "landscape" }
+   */
   pdf?: PdfExportOptions;
+  /** Colour set: `"default"`, `"pastel"`, `"vivid"` or `"mono"`. */
+  palette?: string;
+  /** Where the legend starts. Default `"bottom"`. */
+  legend?: LegendPosition;
+  /** Open new charts docked under the grid instead of floating. Default false. */
+  docked?: boolean;
+  /** Size of a new floating chart in pixels. Default 560 x 400. */
+  width?: number;
+  height?: number;
+  /** Add a "Chart" button to the toolbar (it charts the selected cells, else the rows on screen). Default false. */
+  toolbarButton?: boolean;
+  /** File name (without extension) of downloaded images. Default `"chart"`. */
+  filename?: string;
+  /** Add "Chart…" to the right-click menus (needs `contextMenu`). Default true. */
+  menu?: boolean;
+}
+
+/** What `api.openChart(...)` takes. Anything left out is chosen for you. */
+export interface ChartRequest extends Partial<Omit<ChartSpec, "id" | "rowIds" | "fields">> {
+  /** The columns to chart. Default: the number columns of the selected cells, else of all columns. */
+  fields?: string[];
+  /** Which rows: `"selected"` (the selected rows), `"page"` (on screen), `"filtered"` (all matching, every page), `"all"`, or a list of row ids. Default: the selected cells' rows, else `"page"`. */
+  rows?: "selected" | "page" | "filtered" | "all" | (string | number)[];
 }
 
 /** Methods you can call from outside by passing a ref as `apiRef`. */
@@ -707,8 +1265,80 @@ export interface DataGridApi<T = Record<string, any>> {
   getPdf: (options?: ExportOptions) => Promise<Blob>;
   /** Downloads a `.pdf` file. */
   exportPdf: (options?: ExportOptions) => Promise<void>;
+  /**
+   * Downloads every PDF layout of `exportable.pdf` (the array): `"files"` (default) one download per PDF, or `"zip"` all in one ZIP file.
+   *     await api.current?.exportAllPdfs({ scope: "selected" }, "zip");
+   */
+  exportAllPdfs: (options?: ExportOptions, as?: "files" | "zip") => Promise<void>;
   /** Exports in the given format: the same as calling the method above for it. */
   exportAs: (format: ExportFormat, options?: ExportOptions) => Promise<void>;
+  /**
+   * The rows as the grid shows them now, as your own row objects: `"filtered"` (default) = every row matching the
+   * search and filters in the current sort order, `"visible"` = the current page, `"selected"` = the selected rows.
+   */
+  getRows: (scope?: "filtered" | "visible" | "selected") => T[];
+  /** The fields in the order the grid has them now (hidden columns included). */
+  getColumnOrder: () => string[];
+  /** Sets the column order. `null` goes back to the order of the `columns` array. Calls `onColumnOrderChange`. */
+  setColumnOrder: (fields: string[] | null) => void;
+  /** Undoes the last edit, paste, row add or row delete. Needs `undoRedo`. Returns false when there is nothing to undo. */
+  undo: () => boolean;
+  /** Does again what `undo` undid. */
+  redo: () => boolean;
+  canUndo: () => boolean;
+  canRedo: () => boolean;
+  /** Forgets the undo and redo history. */
+  clearHistory: () => void;
+  /**
+   * Adds a row. `row` is merged over what `createRow` returns. It goes to the end unless `options.index` (a position in the data) or
+   * `options.position: "start"` says otherwise. Returns the new row's id. Fires `onRowAdd` and `onRowsChange`.
+   */
+  addRow: (row?: Partial<T>, options?: { index?: number; position?: "start" | "end" }) => string | number | null;
+  /**
+   * Opens a chart window and returns its id. With no argument it charts the selected cells (their number columns are the
+   * series, the first other column names the rows), else the number columns of the rows on screen.
+   *     api.openChart({ type: "line", fields: ["maths", "english"], labelField: "name", rows: "filtered", title: "Marks" })
+   */
+  openChart: (request?: ChartRequest) => string;
+  /** Closes a chart by id, or every chart when no id is given. */
+  closeChart: (id?: string) => void;
+  /** The charts that are open, as plain data you can save and give back with `setCharts`. */
+  getCharts: () => ChartSpec[];
+  /** Replaces the open charts (for example with ones you saved earlier). */
+  setCharts: (charts: ChartSpec[]) => void;
+  /** Deletes rows by id (default: the selected rows). Returns how many were deleted. Fires `onRowsDelete` and `onRowsChange`. */
+  deleteRows: (ids?: (string | number)[]) => number;
+  /** The state of the grid as plain data. Save it, and give it back to `setState` later. */
+  getState: () => GridState;
+  /** Applies a saved state. Only the parts you include change. */
+  setState: (state: Partial<GridState>) => void;
+  /** Goes back to the state described by the props: original order and groups, no resized or hidden columns, default sort, no filters, no search. */
+  resetState: () => void;
+  /** Opens a row's detail panel (needs `renderDetail`). */
+  expandRow: (id: string | number) => void;
+  collapseRow: (id: string | number) => void;
+  /** Opens or closes every group (needs `groupBy`). */
+  expandAllGroups: () => void;
+  collapseAllGroups: () => void;
+  /** Makes one column as wide as its widest content (what a double-click on its resize edge does). */
+  autoSizeColumn: (field: string) => void;
+  /** Makes every visible column as wide as its content. */
+  autoSizeColumns: () => void;
+  /** The group of every column now (`null` = not in a group). */
+  getColumnGroups: () => Record<string, string | null>;
+  /** Collapse / expand a master header by its `groupId` (hides / shows its columns with `hideWhenCollapsed`). */
+  collapseColumnGroup: (groupId: string) => void;
+  expandColumnGroup: (groupId: string) => void;
+  /** The `groupId`s of the master headers that are collapsed now. */
+  getCollapsedColumnGroups: () => string[];
+  /** Take columns out of the grid, like "Delete column" in the header menu (the row data is not touched). `resetState()` brings them back. */
+  deleteColumns: (fields: string[]) => void;
+  /** Show columns that were hidden (the opposite of the column menu's hide). */
+  showColumns: (fields: string[]) => void;
+  /** Hide columns. */
+  hideColumns: (fields: string[]) => void;
+  /** Sets which group columns belong to. `null` goes back to the groups of the `columns` definition and the original order. */
+  setColumnGroups: (groups: Record<string, string | null> | null) => void;
   getSelectedRows: () => T[];
   getSelectedRowIds: () => (string | number)[];
   /** Selects every selectable row that matches the search and filters. */
@@ -752,6 +1382,7 @@ export type GridSlot =
   | "thead"
   | "headerRow"
   | "headerCell"
+  | "groupHeader"
   | "filterIndicator"
   | "filterPopup"
   | "filterInput"
@@ -759,7 +1390,10 @@ export type GridSlot =
   | "row"
   | "cell"
   | "editor"
+  | "validationPopup"
   | "empty"
+  | "summaryRow"
+  | "summaryCell"
   | "footer"
   | "rowCount"
   | "pageInfo"
@@ -775,7 +1409,8 @@ export type GridSlot =
   | "skeleton";
 
 export interface DataGridProps<T = Record<string, any>> {
-  columns: ColumnDef<T>[];
+  /** The columns. An item can also be a column group (`{ headerName, children: [...] }`), which adds a master header above its children. */
+  columns: Array<ColumnDef<T> | ColumnGroupDef<T>>;
   /**
    * The rows. Leave it `undefined` (or pass `null`) while your data is still on its way: the grid then shows the
    * loading skeleton. An empty array `[]` means "loaded, and there is nothing", which shows the empty message.
@@ -807,8 +1442,150 @@ export interface DataGridProps<T = Record<string, any>> {
   enterMovesDown?: boolean;
   /** Fires after a cell edit is committed. */
   onCellEdit?: (event: CellEditEvent<T>) => void;
+  /**
+   * Fires when an edit is rejected (by `validate`, or because the text is not a valid number / date).
+   * The grid already shows the message in a popup above the cell; use this to also show a toast or log it.
+   */
+  onValidationError?: (event: ValidationErrorEvent<T>) => void;
+  /**
+   * Draws the inside of the validation popup yourself (an icon, bold text, a link...). The popup keeps its position,
+   * arrow and colours (style those with `--rg-validation-*`, the `validationPopup` slot or the column's `validationStyle`).
+   * Example: `renderValidation={({ message }) => <b>⚠ {message}</b>}`.
+   */
+  renderValidation?: (info: { message: string; field: string; rowId: string | number; column: ColumnDef<T> }) => ReactNode;
   /** Fires with the full updated array after a cell edit. Handy for `setRows`. */
   onRowsChange?: (rows: T[]) => void;
+  /**
+   * Undo and redo for edits, pastes, row adds and row deletes: Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z (Cmd on a Mac) while a cell is focused.
+   * `true` keeps the last 100 steps, a number sets how many. Default false. Give the grid `getRowId`: steps remember rows by id.
+   * Undo and redo fire `onCellEdit` (with `source: "undo"` / `"redo"`), so what you save stays in step.
+   */
+  undoRedo?: boolean | number;
+  /**
+   * Select a block of cells: drag with the mouse, Shift+click, or Shift+Arrow keys (with `keyboardNavigation`). Ctrl+A selects all cells,
+   * Esc clears the block. The block is tinted (`--rg-range-bg`) and the first cell you clicked keeps its ring. Default false.
+   */
+  cellSelection?: boolean;
+  /** Fires when the block of selected cells changes (null when there is none). */
+  onCellSelectionChange?: (e: CellRangeEvent<T> | null) => void;
+  /**
+   * Copy, cut and paste cells with Ctrl+C / Ctrl+X / Ctrl+V (Cmd on a Mac), as tab-separated text that Excel and Google Sheets understand.
+   * It works on the selected block (needs `cellSelection`) or on the focused cell. Paste starts at the top-left selected cell, goes through
+   * `validate`, skips cells that are not editable, and is ONE undo step. Pasting one value into a block fills the whole block.
+   * Delete clears the selected cells. Default false.
+   */
+  clipboard?: boolean;
+  /** Cells were copied or cut. */
+  onCopyCells?: (e: CopyCellsEvent<T>) => void;
+  /** Text was pasted into cells. `rejected` lists the cells `validate` refused, with the reason. */
+  onPasteCells?: (e: PasteCellsEvent<T>) => void;
+  /**
+   * Makes every row openable: a chevron at the start of the row shows or hides the content this function returns, in a full-width
+   * panel under the row. `renderDetail={({ row }) => <Notes row={row} />}`. Not available together with `virtualize`.
+   */
+  renderDetail?: (params: RowDetailParams<T>) => ReactNode;
+  /** Ids of the rows that are open (controlled). Pass back what `onExpandedRowsChange` gives you. */
+  expandedRowIds?: (string | number)[];
+  /** Ids of the rows that start open (uncontrolled). */
+  defaultExpandedRowIds?: (string | number)[];
+  /** The open rows changed. */
+  onExpandedRowsChange?: (ids: (string | number)[]) => void;
+  /**
+   * Group the rows by the value of this column's `field`: rows with the same value are put together under a header row with a chevron to
+   * hide or show them. Sorting still works inside the groups. Grouping applies to the rows of the page that is shown. Not available with
+   * `serverSide` or `virtualize`.
+   */
+  groupBy?: string;
+  /** Your own content for a group header (default: the value in bold and the number of rows). */
+  groupRenderer?: (group: GroupHeaderParams<T>) => ReactNode;
+  /** Start with every group closed (default: open). */
+  defaultGroupsCollapsed?: boolean;
+  /** A group header was opened or closed. */
+  onGroupToggle?: (e: { key: string; value: unknown; expanded: boolean }) => void;
+  /**
+   * Remembers the grid's state in the browser (localStorage) under this key and restores it on the next visit.
+   * By default: column order, groups, widths, hidden columns, sort, filters and page size (see `stateParts`).
+   * Give every grid that should remember its own state a different key: `stateKey="marks-sheet"`.
+   * Restoring happens right after the first render, so with server rendering there is no mismatch.
+   */
+  stateKey?: string;
+  /** Which parts of the state `stateKey` saves. Default: everything except `search`, `page` and `groupsOpen`. */
+  stateParts?: (keyof GridState)[];
+  /** Called (after a short pause) whenever any part of the state changed. Use it to save the state yourself, for example on a server. */
+  onStateChange?: (state: GridState) => void;
+  /**
+   * A right-click menu on cells and column headers. Cells: Copy, Cut, Paste (with `clipboard`), Undo, Redo (with `undoRedo`),
+   * Insert row above / below (when you pass `createRow`) and Delete row (when you pass `onRowsChange`, `onRowsDelete` or `createRow`). Headers: sort, hide the column, fit the
+   * column to its content, reset the layout. Default false. Change the items with `contextMenuItems`.
+   */
+  contextMenu?: boolean;
+  /**
+   * Fill cells from other cells. Off by default. With `fill`:
+   * - Ctrl+D (Cmd+D) copies the first row of the selected block down through the block. With one cell selected it copies the cell above.
+   * - A small square (the fill handle) shows at the bottom right of the selected cell or block. Drag it down to copy the block into the
+   *   rows you pass. If the block has several rows they repeat: 3 rows dragged over 7 rows give 1 2 3 1 2 3 1.
+   * Cells that are not editable are skipped, `validate` still applies, and the whole fill is ONE undo step.
+   * Each filled cell fires `onCellEdit` with `source: "fill"`.
+   */
+  fill?: boolean;
+  /** Cells were filled. */
+  onFill?: (e: FillEvent<T>) => void;
+  /**
+   * A summary row under the last row: totals, averages and so on, set per column with `footer`. Off by default.
+   * `footerRow` (or `footerRow={{ label: "Total", scope: "page" }}`). The row stays at the bottom edge of a scrolling grid.
+   */
+  footerRow?: boolean | FooterRowOptions;
+
+  /**
+   * Settings every column starts with. A column's own setting wins. Example:
+   * `defaultColumn={{ sortable: true, resizable: true, filterable: true, minWidth: 80, align: "center" }}`.
+   * (Groups can add their own `defaults` for their children too.)
+   */
+  defaultColumn?: Partial<ColumnDef<T>>;
+
+  /** How tooltips (the columns' `tooltip` / `headerTooltip` and the groups' `tooltip`) appear. A row animation name, or `"pop"` / `"grow"`. Default `"fade"`. */
+  tooltipAnimation?: TooltipAnimation;
+  /** Milliseconds the pointer rests on a cell or header before its tooltip shows. Default 400. Moving to a neighbour while one is open shows the next at once. */
+  tooltipDelay?: number;
+  /** Where tooltips open. `"auto"` (default): under the cell, or above it when there is no room. */
+  tooltipPlacement?: "auto" | "top" | "bottom";
+
+  /** The master headers (groups) that are collapsed, by `groupId` (controlled). Collapsing hides the children that have `hideWhenCollapsed`. */
+  collapsedGroups?: string[];
+  /** The groups to start collapsed (uncontrolled). Groups can also have `defaultCollapsed`. */
+  defaultCollapsedGroups?: string[];
+  /** A master header was collapsed or expanded (by a click on its name, the context menu or the api). */
+  onGroupCollapse?: (e: { groupId: string; collapsed: boolean; collapsedGroups: string[] }) => void;
+  /**
+   * Which rows the header and master-header menu actions (Copy, Cut, Paste, Clear content) work on:
+   * - `"page"` (default): the rows shown, this page. Every row when there is no pagination.
+   * - `"filtered"`: every row that matches the search and filters, on all pages.
+   * - `"all"`: every row, ignoring the search and filters.
+   * (With `serverSide` only the rows loaded are known, so `"filtered"` and `"all"` mean those.)
+   * Example: `headerActionScope="filtered"`.
+   */
+  headerActionScope?: "page" | "filtered" | "all";
+  /**
+   * Chart popups: switch types, drag, resize, edit titles and labels on the chart, drop columns onto it, copy or download it as an image.
+   * `true` for the defaults, or an object ({@link ChartOptions}). Opens from the right-click menu ("Chart…"), `api.openChart()`
+   * or a toolbar button (`toolbarButton: true`). Default off.
+   */
+  chart?: boolean | ChartOptions;
+  /** Called when a chart is opened, closed or changed, with all open charts as plain data (save them to reopen later with `apiRef.setCharts`). */
+  onChartChange?: (charts: ChartSpec[]) => void;
+  /** Columns were deleted with the "Delete column" item of the header menu. Their data is not touched: remove them from your `columns` if they should stay gone. */
+  onColumnsDelete?: (fields: string[]) => void;
+  /**
+   * Edit the menu: gets where the click happened and the built-in items, returns the items to show. Add your own, remove or reorder:
+   * `contextMenuItems={(ctx, items) => [...items, { id: "mine", label: "Open", onClick: () => open(ctx.row) }]}`.
+   */
+  contextMenuItems?: (ctx: ContextMenuContext<T>, defaults: ContextMenuItem[]) => ContextMenuItem[];
+  /** Makes the blank row for `addRow()` and the "Insert row" menu items. Without it those menu items are not shown. */
+  createRow?: () => Partial<T>;
+  /** A row was added (`addRow`, the context menu, or undo / redo of a delete). */
+  onRowAdd?: (e: RowAddEvent<T>) => void;
+  /** Rows were deleted (`deleteRows`, the context menu, or undo / redo of an add). */
+  onRowsDelete?: (e: RowsDeleteEvent<T>) => void;
 
   /* ---- row selection (off by default) ---- */
 
@@ -834,6 +1611,13 @@ export interface DataGridProps<T = Record<string, any>> {
   defaultSort?: SortModel | SortModel[] | null;
   /** Fires with the new sort list (empty when no column is sorted). */
   onSortChange?: (sort: SortModel[]) => void;
+  /**
+   * Fires after the rows on screen change because of a sort, filter, search, page or data change, with the rows
+   * themselves (your own objects) and the settings behind them. Also fires once when the grid first shows data,
+   * and never while the loading skeleton is shown. Not called in `serverSide` mode for sort/filter changes the
+   * server has not answered yet (the rows are whatever you pass).
+   */
+  onViewChange?: (view: GridView<T>) => void;
   /** Hold Shift while clicking headers to sort by several columns. Default false. */
   multiSort?: boolean;
 
@@ -923,7 +1707,56 @@ export interface DataGridProps<T = Record<string, any>> {
   columnMenu?: boolean;
   /** Fires with the fields that are hidden now. */
   onColumnVisibilityChange?: (hiddenFields: string[]) => void;
-  /** Arrow keys, Home/End and Page Up/Down move between cells. Default false. */
+  /**
+   * Let users drag a header to a new position (mouse or pen). A bar shows where the column will land, and the column
+   * stays inside its group: pinned-left, normal or pinned-right. With the keyboard, focus a header and press Alt+Shift+Left / Right.
+   * Lock single columns with `reorderable: false`. Default false.
+   */
+  reorderableColumns?: boolean;
+  /**
+   * Columns slide to their new places when they are moved (a drag, the keyboard or `setColumnOrder`).
+   * `true` = 220ms (default), a number = that many milliseconds, `false` = no animation.
+   * It is skipped for users who asked their system for reduced motion.
+   */
+  columnMoveAnimation?: boolean | number;
+  /** Controlled column order: the fields in the order they should appear. Fields not listed keep their own place. Pass back what `onColumnOrderChange` gives you. */
+  columnOrder?: string[];
+  /** The column order to start with (uncontrolled), for example one you saved earlier. */
+  defaultColumnOrder?: string[];
+  /** Fires after a column was moved, with every field (hidden ones too) in the new order. Save it to restore the order later. */
+  onColumnOrderChange?: (fields: string[]) => void;
+  /**
+   * Controlled group of every column: `{ field: groupId | null }`. Lets you save and restore which column sits in which group.
+   * Fields not listed keep the group from the `columns` definition. Pass back what `onColumnGroupsChange` gives you.
+   */
+  columnGroups?: Record<string, string | null>;
+  /** The groups to start with (uncontrolled), for example ones you saved earlier. */
+  defaultColumnGroups?: Record<string, string | null>;
+  /** Fires after a drag changed which group a column is in, with the group of every column. */
+  onColumnGroupsChange?: (groups: Record<string, string | null>) => void;
+  /** A column or a group header started to move (the pointer moved a few pixels with the button down). */
+  onColumnDragStart?: (e: ColumnDragEvent) => void;
+  /** A column or group header was dropped (`cancelled: false`) or the drag was cancelled with Esc (`cancelled: true`). */
+  onColumnDragEnd?: (e: ColumnDragEndEvent) => void;
+  /**
+   * Let users drag rows to a new position with the handle at the start of each row. Rows make room for the dragged row
+   * as it passes them. It needs the rows in their own order: it is switched off while a sort is active or with `serverSide`.
+   * Default false.
+   */
+  reorderableRows?: boolean;
+  /** A row was dropped at a new place. `e.rows` holds all rows in the new order. */
+  onRowMove?: (e: RowMoveEvent<T>) => void;
+  /** A row started to move. */
+  onRowDragStart?: (e: RowDragEvent<T>) => void;
+  /** A row drag ended: dropped or cancelled. */
+  onRowDragEnd?: (e: RowDragEndEvent<T>) => void;
+  /** Rows slide to make room while a row is dragged. `true` = 180ms (default), a number = milliseconds, `false` = no sliding. */
+  rowMoveAnimation?: boolean | number;
+  /**
+   * Arrow keys, Home/End and Page Up/Down move between cells. Default false.
+   * With it on, the selected cell (a click, Tab or the arrow keys) is shown with a ring. Without it the grid draws no ring.
+   * Without it a click still selects the cell (typing and Enter work); to see a ring anyway, set `--rg-active-cell-ring` to a colour.
+   */
   keyboardNavigation?: boolean;
 
   /* ---- big data ---- */

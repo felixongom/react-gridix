@@ -4,6 +4,8 @@ import {
   type ColumnDef,
   type DataGridApi,
   type EmptyStateProps,
+  type PdfPageContext,
+  type PdfTitleContext,
   type RowAnimationName,
   type SortIndicatorProps,
 } from "../../src";
@@ -54,11 +56,24 @@ const columns: ColumnDef<Employee>[] = [
   { field: "email", headerName: "Email", filterable: true, filterOperators: ["contains", "startsWith", "endsWith", "equals"], filterOperator: "startsWith" },
   // No filterOperators: a plain box that always means "contains"
   { field: "department", headerName: "Department", sortable: true, filterable: true },
-  { field: "salary", headerName: "Salary", type: "number", sortable: true, filterable: true, align: "right", valueFormatter: (v) => money.format(v) },
+  { field: "salary", headerName: "Salary", type: "number", sortable: true, filterable: true, align: "right", valueFormatter: ({ value: v }) => money.format(v) },
   { field: "joined", headerName: "Joined", type: "date", sortable: true },
 ];
 
 let nextId = 1000;
+
+// Header and title as React components: they receive the page values as props (they may use hooks, be classes, memo ...)
+function PdfLetterhead({ page, pages, date }: PdfPageContext) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "3px solid #4f46e5", padding: "4px 0" }}>
+      <b style={{ color: "#312e81" }}>Acme Corporation</b>
+      <span style={{ color: "#6b7280", fontSize: 12 }}>{date} · page {page}/{pages}</span>
+    </div>
+  );
+}
+function PdfTitle({ rows }: PdfTitleContext) {
+  return <h2 style={{ margin: 0, color: "#4f46e5" }}>Employee list ({rows.length})</h2>;
+}
 
 export function FeaturesDemo() {
   const [rows, setRows] = useState<Employee[]>(() => makeEmployees(8));
@@ -67,7 +82,7 @@ export function FeaturesDemo() {
   const [indicator, setIndicator] = useState<"default" | "arrow" | "label">("arrow");
   const [pdfStyle, setPdfStyle] = useState<"default" | "grid" | "custom">("default");
   const [theme, setTheme] = useState("");
-  const [pdfHeader, setPdfHeader] = useState<"string" | "component" | "none">("component");
+  const [pdfHeader, setPdfHeader] = useState<"string" | "component" | "function" | "react-component" | "none">("component");
   const [selected, setSelected] = useState<(string | number)[]>([]);
   const api = useRef<DataGridApi<Employee> | null>(null);
   const [pdfMessage, setPdfMessage] = useState("");
@@ -114,6 +129,8 @@ export function FeaturesDemo() {
           <select aria-label="PDF header" value={pdfHeader} onChange={(e) => setPdfHeader(e.target.value as typeof pdfHeader)}>
             <option value="component">component with a logo</option>
             <option value="string">plain text</option>
+            <option value="function">functions ({"{page}"}, {"{pages}"}, {"{date}"} as values)</option>
+            <option value="react-component">React components (Letterhead)</option>
             <option value="none">none</option>
           </select>
         </label>
@@ -161,7 +178,14 @@ export function FeaturesDemo() {
             // Loaded only when a PDF is exported (needs: npm install jspdf jspdf-autotable html2canvas)
             libraries: async () => (await import("../pdfLibraries")).pdfLibraries,
             // A string, or an element (drawn to a picture, needs html2canvas)
-            title: pdfHeader === "component" ? <h2 style={{ margin: 0, color: "#4f46e5", fontFamily: "Georgia, serif" }}>Employee <em>list</em></h2> : "Employee list",
+            title:
+              pdfHeader === "function"
+                ? ({ rows }: PdfTitleContext) => `Employee list: ${rows.length} people`
+                : pdfHeader === "react-component"
+                  ? PdfTitle
+                  : pdfHeader === "component"
+                    ? <h2 style={{ margin: 0, color: "#4f46e5", fontFamily: "Georgia, serif" }}>Employee <em>list</em></h2>
+                    : "Employee list",
             // Copy the look of the grid on screen (theme colours, stripes, borders) into the PDF
             matchGridStyle: pdfStyle === "grid",
             // ... or set the look yourself. Values in `style` always win over the copied ones.
@@ -184,7 +208,11 @@ export function FeaturesDemo() {
                 }
               : null),
             header:
-              pdfHeader === "component" ? (
+              pdfHeader === "function" ? (
+                ({ page, date }: PdfPageContext) => `Acme Corporation, ${date}${page > 1 ? " (continued)" : ""}`
+              ) : pdfHeader === "react-component" ? (
+                PdfLetterhead
+              ) : pdfHeader === "component" ? (
                 <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "6px 0", borderBottom: "3px solid #4f46e5" }}>
                   <img src={LOGO} alt="" width={36} height={36} style={{ borderRadius: 8 }} />
                   <div>
@@ -195,7 +223,7 @@ export function FeaturesDemo() {
               ) : pdfHeader === "string" ? (
                 "Acme Corporation — People report ({date})"
               ) : undefined,
-            footer: pdfHeader === "none" ? undefined : pdfHeader === "component" ? <div style={{ textAlign: "center", fontSize: 11, color: "#6b7280" }}>Confidential — do not share</div> : "Confidential · page {page} of {pages}",
+            footer: pdfHeader === "none" ? undefined : pdfHeader === "function" ? ({ page, pages }: PdfPageContext) => `Confidential, page ${page} of ${pages}` : pdfHeader === "react-component" ? "Confidential" : pdfHeader === "component" ? <div style={{ textAlign: "center", fontSize: 11, color: "#6b7280" }}>Confidential — do not share</div> : "Confidential · page {page} of {pages}",
           },
         }}
       />

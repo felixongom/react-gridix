@@ -189,7 +189,7 @@ const columns: ColumnDef<Employee>[] = [
     type: "number",
     align: "right",
     headerRenderer: SalaryHeader,
-    valueFormatter: (v) => (v === null || v === undefined ? "" : money.format(v)),
+    valueFormatter: ({ value: v }) => (v === null || v === undefined ? "" : money.format(v)),
   },
   { field: "rating", sortable: true, headerName: "Rating", type: "number", width: 130, cellRenderer: RatingCell, cellEditor: RatingEditor },
   { field: "progress", sortable: true, headerName: "Progress", type: "number", width: 200, cellRenderer: ProgressCell, cellEditor: ProgressEditor },

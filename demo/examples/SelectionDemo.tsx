@@ -6,7 +6,7 @@ import { makeEmployees, money, type Employee } from "../data";
 const columns: ColumnDef<Employee>[] = [
   { field: "name", headerName: "Name", sortable: true, filterable: true },
   { field: "department", headerName: "Department", sortable: true, filterable: true },
-  { field: "salary", headerName: "Salary", type: "number", align: "right", sortable: true, valueFormatter: (v) => money.format(v) },
+  { field: "salary", headerName: "Salary", type: "number", align: "right", sortable: true, valueFormatter: ({ value: v }) => money.format(v) },
   { field: "status", headerName: "Status", filterable: true },
 ];
 

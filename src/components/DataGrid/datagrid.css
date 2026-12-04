@@ -47,7 +47,22 @@
 }
 :where(.rg-grid__th--sortable) { cursor: pointer; }
 :where(.rg-grid__th--sortable:hover) { background-image: linear-gradient(var(--rg-header-hover-bg, rgba(0, 0, 0, 0.06)), var(--rg-header-hover-bg, rgba(0, 0, 0, 0.06))); }
-:where(.rg-grid__th:focus-visible, .rg-grid__td:focus-visible) { outline: 2px solid var(--rg-primary, #4f46e5); outline-offset: -2px; }
+/* A header cell shows its ring for keyboard focus only */
+:where(.rg-grid__th:focus-visible) { outline: 2px solid var(--rg-primary, #4f46e5); outline-offset: -2px; }
+/*
+  The selected cell (one click, Tab or arrow keys): an inset ring and an optional tint.
+  It is drawn with box-shadow, not outline, so a global `*:focus { outline: none }` in your app does not hide it.
+  Variables: --rg-active-cell-ring (ring colour, "transparent" hides it), --rg-active-cell-bg (tint)
+  The ring shows when the grid has keyboardNavigation. Without it the grid has the class rg-grid--no-ring and the ring is
+  off by default. Setting --rg-active-cell-ring yourself turns it on in any case.
+*/
+:where(.rg-grid__td:focus) {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--rg-active-cell-ring, var(--rg-active-cell-ring-default, var(--rg-primary, #4f46e5))), inset 0 0 0 999px var(--rg-active-cell-bg, transparent);
+}
+:where(.rg-grid__td--editing:focus, .rg-grid__td--editing:focus-within) { box-shadow: none; }
+/* No keyboardNavigation: no ring unless --rg-active-cell-ring is set (a variable set by you wins over this default) */
+:where(.rg-grid--no-ring) { --rg-active-cell-ring-default: transparent; }
 :where(.rg-grid__th-content) { display: inline-flex; align-items: center; gap: 6px; }
 :where(.rg-grid__sort) { font-size: 10px; opacity: 0.55; white-space: nowrap; }
 :where(.rg-grid__sort-order) { margin-left: 1px; font-size: 9px; }
@@ -124,10 +139,60 @@
 :where(.rg-grid__resizer) {
   position: absolute; top: 0; right: 0; bottom: 0; width: 8px; cursor: col-resize; touch-action: none; user-select: none;
 }
-:where(.rg-grid__resizer::after) {
+:where(.rg-grid__resizer)::after {
   content: ""; position: absolute; top: 25%; bottom: 25%; right: 3px; width: 2px; border-radius: 1px; background: currentColor; opacity: 0.2;
 }
-:where(.rg-grid__resizer:hover::after) { opacity: 0.6; }
+:where(.rg-grid__resizer:hover)::after { opacity: 0.6; }
+
+/*
+  Moving columns, groups and rows. While something is dragged the other columns / rows slide aside and leave a gap,
+  and a faint copy of the whole column or row follows the pointer.
+  Variables: --rg-reorder-indicator (accent colour), --rg-drag-gap-bg (the gap), --rg-drag-ghost-opacity (the copy, default 0.6)
+*/
+:where(.rg-grid__th--reorderable) { user-select: none; cursor: grab; touch-action: none; } /* touch-action: a finger can drag the header */
+/* The gap: the dragged column's own cells stay in the layout but show nothing, tinted with the accent colour */
+:where(.rg-grid__th--dragging, .rg-grid__col--dragging, .rg-grid__row--dragging > .rg-grid__td) {
+  color: transparent; box-shadow: inset 0 0 0 9999px var(--rg-drag-gap-bg, rgba(79, 70, 229, 0.1));
+}
+:where(.rg-grid__th--dragging *, .rg-grid__col--dragging *, .rg-grid__row--dragging > .rg-grid__td *) { visibility: hidden; }
+/* The copy that follows the pointer (a picture of the cells, placed inside the grid so its styles apply) */
+:where(.rg-grid__drag-ghost) {
+  position: fixed; left: 0; top: 0; z-index: 1200; pointer-events: none; overflow: hidden;
+  opacity: var(--rg-drag-ghost-opacity, 0.6); border-radius: 4px;
+  background: var(--rg-grid-bg, var(--rg-surface, #fff));
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28), 0 0 0 2px var(--rg-reorder-indicator, var(--rg-primary, #4f46e5));
+}
+:where(.rg-grid__ghost-th) { background: var(--rg-header-bg, var(--rg-bg-subtle, #f3f4f6)); }
+:where(.rg-grid__ghost-td) { border-bottom: 1px solid var(--rg-border, #e5e7eb); }
+
+/* Master header of a column group */
+:where(.rg-grid__th--group) { text-align: center; border-left: 1px solid var(--rg-header-border, var(--rg-border, #d1d5db)); border-right: 1px solid var(--rg-header-border, var(--rg-border, #d1d5db)); }
+/* A loose column next to groups spans both header rows */
+:where(.rg-grid__thead .rg-grid__th[rowspan="2"]) { vertical-align: middle; }
+
+/* The row handle column (reorderableRows) */
+:where(.rg-grid__drag-cell) { padding-left: 0; padding-right: 0; text-align: center; vertical-align: middle; }
+:where(.rg-grid__drag-handle) {
+  display: inline-flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-height: 20px; cursor: grab;
+  opacity: 0.45; touch-action: none; user-select: none; outline-offset: -2px;
+}
+:where(.rg-grid__drag-handle:hover, .rg-grid__drag-handle:focus-visible) { opacity: 1; }
+:where(.rg-grid__drag-handle--off) { cursor: not-allowed; opacity: 0.15; }
+
+/*
+  A column dragged to width 0: its content is hidden and the resize handle turns into a double thin bar (||)
+  that sticks out on the column's edge, so the user can see something is hidden and drag it open again.
+  Colour: --rg-collapsed-marker (default: the text colour).
+*/
+/* It sits just right of the boundary, so the neighbouring column's own handle (just left of it) stays usable */
+:where(.rg-grid__resizer--collapsed) { right: auto; left: 0; width: 8px; z-index: 3; }
+:where(.rg-grid__resizer--collapsed)::after {
+  top: 22%; bottom: 22%; right: auto; left: -2px; width: 3px; margin-left: 0; border-radius: 0; box-sizing: content-box;
+  background: none; border-left: 1px solid var(--rg-collapsed-marker, currentColor); border-right: 1px solid var(--rg-collapsed-marker, currentColor); opacity: 0.55;
+}
+:where(.rg-grid__resizer--collapsed:hover)::after { opacity: 1; }
+/* The handle line of the column just before a collapsed one is hidden (it would sit right next to the double bar). It still works. */
+:where(.rg-grid__th:has(+ .rg-grid__col--collapsed) > .rg-grid__resizer)::after { opacity: 0; }
 
 /* Virtualized grid: rows have a fixed height and never wrap */
 :where(.rg-grid--virtual .rg-grid__td) { box-sizing: border-box; white-space: nowrap; overflow: hidden; padding-top: 0; padding-bottom: 0; }
@@ -186,6 +251,28 @@
 :where(.rg-row-out--blur) { animation-name: rg-out-blur; }
 :where(.rg-row-out--bounce) { animation-name: rg-out-bounce; animation-timing-function: ease-in; }
 
+/*
+  A removed row also closes its gap: its cells shrink to nothing while the row fades, so the rows below slide up
+  instead of jumping. Only the built-in exit animation does this (a custom exit class is left alone).
+  Off with `animateRows={false}` or `rowAnimation="none"` (no copy of the row is kept then).
+*/
+:where(.rg-grid__row--exit > .rg-grid__td) {
+  overflow: hidden;
+  animation: rg-cell-collapse var(--rg-row-exit-duration, 0.3s) ease-in forwards;
+  animation-delay: calc(var(--rg-i, 0) * var(--rg-row-stagger, 28ms) * 0.5 + var(--rg-row-collapse-delay, 0s));
+}
+:where(.rg-grid__row--exit > .rg-grid__td > *) {
+  animation: rg-cell-collapse-child var(--rg-row-exit-duration, 0.3s) ease-in forwards;
+  animation-delay: calc(var(--rg-i, 0) * var(--rg-row-stagger, 28ms) * 0.5 + var(--rg-row-collapse-delay, 0s));
+}
+@keyframes rg-cell-collapse {
+  to { padding-top: 0; padding-bottom: 0; border-bottom-width: 0; font-size: 0; line-height: 0; height: 0; }
+}
+@keyframes rg-cell-collapse-child {
+  from { max-height: 120px; }
+  to { max-height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; }
+}
+
 @keyframes rg-row-in { from { opacity: 0; transform: translateY(14px); } }
 @keyframes rg-in-fade { from { opacity: 0; } }
 @keyframes rg-in-slide-up { from { opacity: 0; transform: translateY(14px); } }
@@ -221,9 +308,9 @@
   100% { opacity: 0; transform: translateY(-40px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  :where(.rg-grid__row--enter, .rg-grid__row--exit) { animation: none; }
+  :where(.rg-grid__row--enter, .rg-grid__row--exit, .rg-grid__row--exit > .rg-grid__td, .rg-grid__row--exit > .rg-grid__td > *) { animation: none; }
   :where(.rg-grid__scroll) { scroll-behavior: auto; }
-  :where(.rg-grid-popup) { animation: none; }
+  :where(.rg-grid-popup, .rg-grid-validation) { animation: none; }
   :where(.rg-grid__skeleton) { animation: none; }
   :where(.rg-sort-arrow__icon) { transition: none !important; }
 }
@@ -236,6 +323,36 @@
 :where(.rg-grid__editor:focus) { outline: none; }
 :where(.rg-grid__editor--invalid) { border-color: var(--rg-danger, #dc2626); background: var(--rg-invalid-bg, #fef2f2); }
 :where(.rg-grid__custom-editor) { display: flex; align-items: center; min-height: 30px; }
+
+/*
+  Validation popup: the message that pops up above a cell whose edit was rejected.
+  It lives in document.body (like the filter popups), so it is styled by its own class and theme attribute.
+  Variables: --rg-validation-bg, --rg-validation-text, --rg-validation-radius, --rg-validation-shadow
+  The little arrow is positioned by the component through --rg-validation-arrow.
+*/
+:where(.rg-grid-validation) {
+  z-index: 1100; box-sizing: border-box; max-width: min(320px, calc(100vw - 16px)); padding: 7px 11px 7px 30px;
+  font-family: var(--rg-font, system-ui, sans-serif); font-size: 13px; line-height: 1.35; pointer-events: none;
+  color: var(--rg-validation-text, #fff); background: var(--rg-validation-bg, #dc2626);
+  border-radius: var(--rg-validation-radius, 8px);
+  box-shadow: var(--rg-validation-shadow, 0 8px 24px rgba(220, 38, 38, 0.35), 0 2px 6px rgba(15, 23, 42, 0.18));
+  animation: rg-validation-in 0.16s ease-out;
+}
+/* A small "!" badge in front of the text */
+:where(.rg-grid-validation)::before {
+  content: "!"; position: absolute; left: 8px; top: 50%; width: 16px; height: 16px; margin-top: -8px;
+  display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+  font-size: 11px; font-weight: 700; line-height: 1; border-radius: 50%;
+  color: var(--rg-validation-bg, #dc2626); background: var(--rg-validation-text, #fff);
+}
+/* The arrow points at the middle of the cell */
+:where(.rg-grid-validation)::after {
+  content: ""; position: absolute; left: var(--rg-validation-arrow, 16px); width: 10px; height: 10px; margin-left: -5px;
+  background: var(--rg-validation-bg, #dc2626); transform: rotate(45deg);
+}
+:where(.rg-grid-validation[data-placement="above"])::after { bottom: -4px; border-radius: 0 0 3px 0; }
+:where(.rg-grid-validation[data-placement="below"])::after { top: -4px; border-radius: 3px 0 0 0; }
+@keyframes rg-validation-in { from { opacity: 0; margin-top: 4px; } }
 :where(.rg-grid__checkbox-cell, .rg-grid__header-checkbox) { display: inline-flex; vertical-align: middle; }
 :where(.rg-grid__empty) { padding: 32px 12px; text-align: center; color: var(--rg-muted, #6b7280); }
 :where(.rg-grid__footer) {
@@ -417,3 +534,157 @@
 :where(.rg-grid__cell--ellipsis .rg-grid__cell-text) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :where(.rg-grid__cell--clip .rg-grid__cell-text) { overflow: hidden; white-space: nowrap; }
 :where(.rg-grid__cell--wrap .rg-grid__cell-text) { overflow-wrap: anywhere; }
+
+/*
+  A block of selected cells (cellSelection): a tint over the cells. The first cell keeps its ring.
+  Colour: --rg-range-bg. While the block is dragged, text selection is off.
+*/
+:where(.rg-grid__td--range) { background-image: linear-gradient(var(--rg-range-bg, rgba(79, 70, 229, 0.14)), var(--rg-range-bg, rgba(79, 70, 229, 0.14))); }
+:where(.rg-grid--selecting) { user-select: none; cursor: cell; }
+
+/* Expandable rows (renderDetail) and row groups (groupBy) */
+:where(.rg-grid__expand-cell) { padding-left: 0; padding-right: 0; text-align: center; vertical-align: middle; }
+:where(.rg-grid__expander) {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px;
+  background: transparent; color: inherit; cursor: pointer; opacity: 0.65;
+}
+:where(.rg-grid__expander:hover, .rg-grid__expander:focus-visible) { opacity: 1; background: var(--rg-hover-bg, rgba(100, 116, 139, 0.14)); }
+:where(.rg-grid__expander svg) { transition: transform 0.15s ease; }
+:where(.rg-grid__expander--open svg) { transform: rotate(90deg); }
+:where(.rg-grid__detail-cell) { padding: 0; background: var(--rg-detail-bg, var(--rg-bg-subtle, #f8fafc)); border-bottom: 1px solid var(--rg-border, #e5e7eb); }
+:where(.rg-grid__detail) { position: sticky; left: 0; box-sizing: border-box; max-width: 100%; padding: 12px 16px; }
+:where(.rg-grid__group-row) { cursor: pointer; }
+:where(.rg-grid__group-cell) {
+  padding: 0; font-weight: 600; background: var(--rg-group-bg, var(--rg-bg-subtle, #f3f4f6));
+  border-bottom: 1px solid var(--rg-border, #e5e7eb);
+}
+:where(.rg-grid__group-label) { position: sticky; left: 0; display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px; }
+:where(.rg-grid__group-count) { font-weight: 400; opacity: 0.7; }
+
+/* Right-click menu (drawn in document.body, so it has its own theme attribute) */
+:where(.rg-grid-menu) {
+  z-index: 10000;
+  min-width: 11rem;
+  padding: 4px;
+  background: var(--rg-menu-bg, var(--rg-bg, #fff));
+  color: var(--rg-text, #1f2937);
+  border: 1px solid var(--rg-border, #d1d5db);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  font: 13px/1.3 var(--rg-font, system-ui, sans-serif);
+  outline: none;
+}
+:where(.rg-grid-menu__item) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 6px 10px;
+  border-radius: 4px;
+  cursor: default;
+  user-select: none;
+}
+:where(.rg-grid-menu__item--active) {
+  background: var(--rg-hover-bg, rgba(37, 99, 235, 0.1));
+}
+:where(.rg-grid-menu__item--disabled) {
+  opacity: 0.45;
+}
+:where(.rg-grid-menu__item--danger) {
+  color: var(--rg-danger, #dc2626);
+}
+:where(.rg-grid-menu__shortcut) {
+  opacity: 0.55;
+  font-size: 12px;
+}
+:where(.rg-grid-menu__separator) {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--rg-border, #d1d5db);
+}
+
+/* Live region for screen readers: present in the page, invisible to the eye */
+:where(.rg-grid__live) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---- Fill handle (the `fill` prop): a small square at the corner of the selection ---- */
+:where(.rg-grid__scroll) { position: relative; }
+:where(.rg-grid__fill-handle) {
+  position: absolute; width: 9px; height: 9px; z-index: 2; cursor: crosshair; box-sizing: border-box;
+  background: var(--rg-fill-handle, var(--rg-accent, #4f46e5)); border: 1.5px solid var(--rg-grid-bg, var(--rg-surface, #fff));
+}
+
+/* ---- Footer row (the `footerRow` prop): stays at the bottom edge of a scrolling grid ---- */
+:where(.rg-grid__tfoot) {
+  position: sticky; bottom: 0; z-index: 3;
+  background: var(--rg-footer-bg, var(--rg-bg-subtle, #f3f4f6)); color: var(--rg-footer-text, inherit); font-weight: 600;
+}
+:where(.rg-grid__tf) { padding: var(--rg-header-padding, 5px 7px); border-top: 1px solid var(--rg-header-border, var(--rg-border, #d1d5db)); background: transparent; white-space: nowrap; }
+:where(.rg-grid__tfoot .rg-grid__pinned) { background-color: var(--rg-footer-bg, var(--rg-bg-subtle, #f3f4f6)); z-index: 2; }
+
+/* ---- Master headers: the collapse chevron, and columns that fade in when their group is expanded ---- */
+:where(.rg-grid__group-head) { display: inline-flex; align-items: center; justify-content: center; gap: 5px; max-width: 100%; }
+:where(.rg-grid__th--group) { vertical-align: middle; }
+:where(.rg-grid__th--collapsible) { cursor: pointer; }
+:where(.rg-grid__th--collapsible:hover) { background-color: var(--rg-hover-bg, rgba(0, 0, 0, 0.04)); }
+:where(.rg-grid__group-chevron) { flex: none; transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+:where(.rg-grid__group-chevron--open) { transform: rotate(90deg); }
+@keyframes rg-col-enter { from { opacity: 0; } }
+:where(.rg-grid__col--enter) { animation: rg-col-enter 0.4s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  :where(.rg-grid__group-chevron) { transition: none; }
+  :where(.rg-grid__col--enter) { animation: none; }
+}
+
+/* ---- Tooltips (drawn in document.body, so they carry their own theme attribute) ----
+   Enter animation: `rg-tip--<name>` where <name> is a row animation name or "pop" / "grow". Leaving: `rg-grid-tip--out`. */
+:where(.rg-grid-tip) {
+  z-index: 10001; max-width: min(340px, calc(100vw - 16px)); padding: 6px 10px; pointer-events: none;
+  background: var(--rg-tooltip-bg, #1f2937); color: var(--rg-tooltip-text, #f9fafb);
+  border-radius: var(--rg-tooltip-radius, 6px); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  font: 12.5px/1.4 var(--rg-font, system-ui, sans-serif); overflow-wrap: anywhere;
+}
+:where(.rg-grid-tip--in) { animation-duration: 0.18s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); animation-fill-mode: both; }
+:where(.rg-grid-tip--out) { animation: rg-tip-out 0.14s ease-in both; }
+:where(.rg-tip--fade.rg-grid-tip--in) { animation-name: rg-tip-fade; }
+:where(.rg-tip--slide-up.rg-grid-tip--in) { animation-name: rg-tip-slide-up; }
+:where(.rg-tip--slide-down.rg-grid-tip--in) { animation-name: rg-tip-slide-down; }
+:where(.rg-tip--slide-left.rg-grid-tip--in) { animation-name: rg-tip-slide-left; }
+:where(.rg-tip--slide-right.rg-grid-tip--in) { animation-name: rg-tip-slide-right; }
+:where(.rg-tip--zoom.rg-grid-tip--in) { animation-name: rg-tip-zoom; }
+:where(.rg-tip--flip-x.rg-grid-tip--in) { animation-name: rg-tip-flip-x; }
+:where(.rg-tip--flip-y.rg-grid-tip--in) { animation-name: rg-tip-flip-y; }
+:where(.rg-tip--rotate.rg-grid-tip--in) { animation-name: rg-tip-rotate; }
+:where(.rg-tip--skew.rg-grid-tip--in) { animation-name: rg-tip-skew; }
+:where(.rg-tip--blur.rg-grid-tip--in) { animation-name: rg-tip-blur; }
+:where(.rg-tip--bounce.rg-grid-tip--in) { animation-name: rg-tip-bounce; animation-duration: 0.32s; animation-timing-function: ease-out; }
+:where(.rg-tip--pop.rg-grid-tip--in) { animation-name: rg-tip-pop; animation-duration: 0.26s; animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1); }
+:where(.rg-tip--grow.rg-grid-tip--in) { animation-name: rg-tip-grow; animation-duration: 0.22s; }
+:where(.rg-tip--none.rg-grid-tip--in), :where(.rg-tip--none.rg-grid-tip--out) { animation: none; }
+@keyframes rg-tip-out { to { opacity: 0; } }
+@keyframes rg-tip-fade { from { opacity: 0; } }
+@keyframes rg-tip-slide-up { from { opacity: 0; transform: translateY(8px); } }
+@keyframes rg-tip-slide-down { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes rg-tip-slide-left { from { opacity: 0; transform: translateX(-10px); } }
+@keyframes rg-tip-slide-right { from { opacity: 0; transform: translateX(10px); } }
+@keyframes rg-tip-zoom { from { opacity: 0; transform: scale(0.7); } }
+@keyframes rg-tip-flip-x { from { opacity: 0; transform: perspective(500px) rotateX(-80deg); } }
+@keyframes rg-tip-flip-y { from { opacity: 0; transform: perspective(500px) rotateY(80deg); } }
+@keyframes rg-tip-rotate { from { opacity: 0; transform: rotate(-8deg) scale(0.9); } }
+@keyframes rg-tip-skew { from { opacity: 0; transform: translateX(-12px) skewX(-14deg); } }
+@keyframes rg-tip-blur { from { opacity: 0; filter: blur(6px); } }
+@keyframes rg-tip-bounce { 0% { opacity: 0; transform: translateY(-10px); } 55% { opacity: 1; transform: translateY(3px); } 100% { transform: translateY(0); } }
+@keyframes rg-tip-pop { 0% { opacity: 0; transform: scale(0.4); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes rg-tip-grow { from { opacity: 0; transform: scaleY(0.2); } }
+@media (prefers-reduced-motion: reduce) {
+  :where(.rg-grid-tip--in), :where(.rg-grid-tip--out) { animation: none; }
+}

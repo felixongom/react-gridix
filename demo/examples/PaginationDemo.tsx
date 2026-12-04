@@ -13,7 +13,7 @@ const columns: ColumnDef<Employee>[] = [
   { field: "id", sortable: true, headerName: "ID", type: "number", width: 70 },
   { field: "name", sortable: true, headerName: "Name" },
   { field: "department", sortable: true, headerName: "Department" },
-  { field: "salary", sortable: true, headerName: "Salary", type: "number", align: "right", valueFormatter: (v) => money.format(v) },
+  { field: "salary", sortable: true, headerName: "Salary", type: "number", align: "right", valueFormatter: ({ value: v }) => money.format(v) },
 ];
 
 const positions: { value: PaginationPosition; label: string }[] = [

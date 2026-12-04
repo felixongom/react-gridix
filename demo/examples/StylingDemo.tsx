@@ -3,7 +3,7 @@ import { makeEmployees, money, type Employee } from "../data";
 
 const rows = makeEmployees(18);
 const amberSky: [string, string] = ["#fef3c7", "#e0f2fe"];
-const format = (v: number) => money.format(v);
+const format = ({ value }: { value: unknown }) => money.format(value as number);
 
 // Tailwind: classes on the grid, on each part of it, and on columns and cells.
 // (This page loads Tailwind from its CDN. In your own app use your normal Tailwind setup.)

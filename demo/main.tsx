@@ -15,6 +15,11 @@ import { LargeDemo } from "./examples/LargeDemo";
 import { DatesDemo } from "./examples/DatesDemo";
 import { ThemesDemo } from "./examples/ThemesDemo";
 import { FeaturesDemo } from "./examples/FeaturesDemo";
+import { MarksDemo } from "./examples/MarksDemo";
+import { GroupsDemo } from "./examples/GroupsDemo";
+import { SheetToolsDemo } from "./examples/SheetToolsDemo";
+import { HeadersDemo } from "./examples/HeadersDemo";
+import { ChartsDemo } from "./examples/ChartsDemo";
 
 interface DemoEntry {
   id: string;
@@ -39,6 +44,41 @@ const demos: DemoEntry[] = [
     title: "Editing cells",
     blurb: "Edit values in place, with Excel-style Enter-moves-down, validation and locked cells.",
     Component: EditingDemo,
+  },
+  {
+    id: "marks",
+    label: "Marks sheet",
+    title: "Marks sheet: validation, collapse and selection",
+    blurb: "A school marks sheet with nested marks: popup validation messages, columns that collapse to width 0, one-click cell selection and a { marks_id, mark } list of changes.",
+    Component: MarksDemo,
+  },
+  {
+    id: "groups",
+    label: "Groups & drag",
+    title: "Column groups, flex sizes, and dragging columns and rows",
+    blurb: "Master headers over groups of columns, flex widths, and drag and drop of columns, groups and rows with a live gap, a faint copy and events.",
+    Component: GroupsDemo,
+  },
+  {
+    id: "sheet",
+    label: "Spreadsheet tools",
+    title: "Spreadsheet tools: select, copy, paste, undo, rules and the right-click menu",
+    blurb: "Block selection, copy and paste with Excel, undo and redo, conditional cell styles, openable rows, grouped rows, add and delete rows, a context menu and a remembered layout.",
+    Component: SheetToolsDemo,
+  },
+  {
+    id: "charts",
+    label: "Charts",
+    title: "Charts: in cells and in popup windows you can drag, resize, edit and copy",
+    blurb: "Charts inside cells (line, bars, progress) and chart popups: nine types, drag, resize, edit titles and labels on the chart, drop columns onto it, copy or download as an image.",
+    Component: ChartsDemo,
+  },
+  {
+    id: "headers",
+    label: "Headers & tooltips",
+    title: "Headers and tooltips: nested groups, collapse, default column, custom filter, header menu",
+    blurb: "Header names made from fields, defaultColumn, groups inside groups with their own defaults, collapsing groups with a chevron, one custom filter on many columns, animated tooltips and the header right-click menu.",
+    Component: HeadersDemo,
   },
   {
     id: "custom",

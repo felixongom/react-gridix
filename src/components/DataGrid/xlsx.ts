@@ -24,6 +24,8 @@ export type XlsxValue = string | number | boolean | null | undefined;
 export interface XlsxOptions {
   /** Worksheet name. Excel allows 31 characters and none of `[ ] : * ? / \`. Default "Sheet1". */
   sheetName?: string;
+  /** A row of group names above the headers. Each group is merged over `span` columns. */
+  groupRows?: { label: string; span: number }[][] | null;
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -234,9 +236,11 @@ function cellXml(ref: string, value: XlsxValue, col: XlsxColumn): string {
 /** The text length of a value, to size the column. */
 const lengthOf = (v: XlsxValue): number => (v === null || v === undefined ? 0 : typeof v === "boolean" ? 5 : String(v).length);
 
-function sheetXml(columns: XlsxColumn[], rows: XlsxValue[][]): string {
+function sheetXml(columns: XlsxColumn[], rows: XlsxValue[][], groupRows?: XlsxOptions["groupRows"]): string {
   const lastCol = colName(Math.max(0, columns.length - 1));
-  const lastRow = rows.length + 1;
+  // With master header rows the column names move down by that many rows and everything else shifts with them
+  const top = (groupRows?.length ?? 0) + 1;
+  const lastRow = rows.length + top;
 
   // Column widths from the longest text in the first 500 rows (between 8 and 60 characters)
   const widths = columns.map((c, i) => {
@@ -249,22 +253,38 @@ function sheetXml(columns: XlsxColumn[], rows: XlsxValue[][]): string {
   out.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
   out.push('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">');
   out.push(`<dimension ref="A1:${lastCol}${lastRow}"/>`);
-  out.push('<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft"/></sheetView></sheetViews>');
+  out.push(`<sheetViews><sheetView workbookViewId="0"><pane ySplit="${top}" topLeftCell="A${top + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft"/></sheetView></sheetViews>`);
   out.push('<sheetFormatPr defaultRowHeight="15"/>');
   out.push("<cols>" + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("") + "</cols>");
   out.push("<sheetData>");
+  const merges: string[] = [];
+  // The master header rows (outermost first). Every column of a group gets a styled cell, so the merged block looks the same in every viewer.
+  (groupRows ?? []).forEach((groupRow, level) => {
+    const n = level + 1;
+    let at = 0;
+    const cells: string[] = [];
+    for (const g of groupRow) {
+      for (let k = 0; k < g.span; k++) {
+        cells.push(`<c r="${colName(at + k)}${n}" s="${STYLE_HEADER}" t="inlineStr"><is><t xml:space="preserve">${k === 0 ? esc(g.label) : ""}</t></is></c>`);
+      }
+      if (g.span > 1) merges.push(`<mergeCell ref="${colName(at)}${n}:${colName(at + g.span - 1)}${n}"/>`);
+      at += g.span;
+    }
+    out.push(`<row r="${n}" ht="22" customHeight="1">` + cells.join("") + "</row>");
+  });
   out.push(
-    '<row r="1" ht="22" customHeight="1">' +
-      columns.map((c, i) => `<c r="${colName(i)}1" s="${STYLE_HEADER}" t="inlineStr"><is><t xml:space="preserve">${esc(c.header)}</t></is></c>`).join("") +
+    `<row r="${top}" ht="22" customHeight="1">` +
+      columns.map((c, i) => `<c r="${colName(i)}${top}" s="${STYLE_HEADER}" t="inlineStr"><is><t xml:space="preserve">${esc(c.header)}</t></is></c>`).join("") +
       "</row>"
   );
   rows.forEach((row, r) => {
-    const n = r + 2;
+    const n = r + top + 1;
     const cells = columns.map((c, i) => cellXml(`${colName(i)}${n}`, row[i], c)).join("");
     out.push(`<row r="${n}">${cells}</row>`);
   });
   out.push("</sheetData>");
-  out.push(`<autoFilter ref="A1:${lastCol}${lastRow}"/>`);
+  out.push(`<autoFilter ref="A${top}:${lastCol}${lastRow}"/>`);
+  if (merges.length) out.push(`<mergeCells count="${merges.length}">${merges.join("")}</mergeCells>`);
   out.push("</worksheet>");
   return out.join("");
 }
@@ -284,11 +304,11 @@ export async function buildXlsx(columns: XlsxColumn[], rows: XlsxValue[][], opti
     "_rels/.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
     "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${esc(sheetName)}" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">${esc(quoted)}!$A$1:$${lastCol}$${rows.length + 1}</definedName></definedNames></workbook>`,
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${esc(sheetName)}" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">${esc(quoted)}!$A$${(options.groupRows?.length ?? 0) + 1}:$${lastCol}$${rows.length + (options.groupRows?.length ?? 0) + 1}</definedName></definedNames></workbook>`,
     "xl/_rels/workbook.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
     "xl/styles.xml": STYLES_XML,
-    "xl/worksheets/sheet1.xml": sheetXml(columns, rows),
+    "xl/worksheets/sheet1.xml": sheetXml(columns, rows, options.groupRows),
   };
 
   const bytes = await zip(Object.entries(files).map(([name, text]) => ({ name, data: encoder.encode(text) })));

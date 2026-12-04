@@ -23,11 +23,14 @@ function encodeCell(value: CsvCell, delimiter: string, sanitize: boolean): strin
 export function toCsv(
   headers: string[],
   rows: CsvCell[][],
-  options: { delimiter?: string; sanitize?: boolean } = {}
+  options: { delimiter?: string; sanitize?: boolean; groupRows?: { label: string; span: number }[][] | null } = {}
 ): string {
   const { delimiter = ",", sanitize = true } = options;
   const line = (cells: CsvCell[]) => cells.map((c) => encodeCell(c, delimiter, sanitize)).join(delimiter);
-  return [line(headers), ...rows.map(line)].join("\r\n");
+  // A line of group names above the headers: the name, then empty cells for the rest of the columns it spans
+  // One line per level of master headers (outermost first)
+  const groupLine = (options.groupRows ?? []).map((row) => line(row.flatMap((g) => [g.label, ...Array<string>(Math.max(0, g.span - 1)).fill("")])));
+  return [...groupLine, line(headers), ...rows.map(line)].join("\r\n");
 }
 
 /** Saves any Blob as a file through a temporary download link. Does nothing outside a browser. */

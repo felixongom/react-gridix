@@ -134,7 +134,7 @@ export function matchesFilter<T>(kind: FilterType, value: FilterValue, display: 
  * distinct non-empty value found in the rows (labelled with its displayed text, sorted by label).
  * Boolean columns always get Yes / No.
  */
-export function buildOptions<T>(c: ColumnDef<T>, rows: T[], read: (row: T) => unknown, show: (row: T) => string): FilterOption[] {
+export function buildOptions<T>(c: ColumnDef<T>, rows: T[], read: (row: T) => unknown, show: (row: T, index: number) => string): FilterOption[] {
   if (c.filterOptions) return c.filterOptions.map((o) => (typeof o === "string" ? { value: o, label: o } : o));
   if (c.type === "boolean") {
     return [
@@ -143,12 +143,12 @@ export function buildOptions<T>(c: ColumnDef<T>, rows: T[], read: (row: T) => un
     ];
   }
   const seen = new Map<string, string>();
-  for (const row of rows) {
+  rows.forEach((row, i) => {
     const raw = read(row);
-    if (raw === null || raw === undefined || raw === "") continue;
+    if (raw === null || raw === undefined || raw === "") return;
     const key = String(raw);
-    if (!seen.has(key)) seen.set(key, show(row));
-  }
+    if (!seen.has(key)) seen.set(key, show(row, i));
+  });
   return [...seen]
     .map(([value, label]) => ({ value, label }))
     .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));

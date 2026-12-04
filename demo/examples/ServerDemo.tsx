@@ -51,7 +51,7 @@ const columns: ColumnDef<Employee>[] = [
   { field: "id", headerName: "ID", type: "number", width: 70, sortable: true },
   { field: "name", headerName: "Name", sortable: true, filterable: true, filterDebounce: 600 }, // this column waits 600 ms after typing (the grid default is 300)
   { field: "department", headerName: "Department", sortable: true, filterable: true, filterOptions: ["Engineering", "Design", "Sales", "Support"] },
-  { field: "salary", headerName: "Salary", type: "number", align: "right", sortable: true, filterable: true, valueFormatter: (v) => money.format(v) },
+  { field: "salary", headerName: "Salary", type: "number", align: "right", sortable: true, filterable: true, valueFormatter: ({ value: v }) => money.format(v) },
   { field: "status", headerName: "Status", sortable: true },
 ];
 
